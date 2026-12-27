@@ -1,0 +1,10 @@
+node_modules/
+.DS_Store
+.claude/
+
+# Full-size original art (155 MB). The game only uses the finished images in assets/img.
+assets/source/
+assets/style-tests/
+
+# Working notes about another game
+docs/capybara-go-research.md

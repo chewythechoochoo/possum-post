@@ -1,0 +1,62 @@
+@font-face {
+  font-family: 'Grandstander';
+  src: url('./fonts/grandstander.woff2') format('woff2');
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: block;
+}
+
+:root {
+  /* Ink and paper */
+  --ink: #1b1a1f;
+  --ink-soft: #55606b;
+  --paper: #f4f8fa;
+  --paper-white: #ffffff;
+  --sheet-line: #c9d8e2;
+
+  /* Post office colours */
+  --sky: #c5ebe8;
+  --postal: #3f5f8a;
+  --postal-deep: #2e4768;
+  --coral: #e4574c;
+  --coral-deep: #ad352c;
+  --sage: #7db08a;
+  --sage-deep: #37694a;
+  --lavender: #b9b0c6;
+  --lavender-deep: #5d5278;
+  --sand: #f0d7a7;
+  --gold: #f3c74f;
+  --wood: #cf9a63;
+  --wood-dark: #8d5b3a;
+
+  /* The parcel paper everything is stuck to. Chapters change it. */
+  --wrap: #ecd2a0;
+  --wrap-line: #dcbd83;
+
+  /* Type scale */
+  --t-small: 14px;
+  --t-body: 16px;
+  --t-lead: 19px;
+  --t-title: 24px;
+  --t-big: 34px;
+  --t-huge: 48px;
+
+  /* Hand-cut shapes */
+  --line: 2.5px;
+  --wob-a: 13px 9px 15px 8px / 9px 14px 8px 13px;
+  --wob-b: 9px 15px 8px 13px / 14px 8px 13px 9px;
+  --wob-c: 6px 4px 7px 3px / 4px 6px 3px 7px;
+
+  /* Motion */
+  --thunk: cubic-bezier(0.3, 1.7, 0.5, 1);
+  --slide: cubic-bezier(0.2, 0.9, 0.25, 1.06);
+
+  --safe-t: env(safe-area-inset-top, 0px);
+  --safe-r: env(safe-area-inset-right, 0px);
+  --safe-b: env(safe-area-inset-bottom, 0px);
+  --safe-l: env(safe-area-inset-left, 0px);
+}
+
+[data-wrap='2'] { --wrap: #c3d3b8; --wrap-line: #a9bd9c; }
+[data-wrap='3'] { --wrap: #cdc6dc; --wrap-line: #b5acc9; }
+[data-wrap='4'] { --wrap: #7f8fb0; --wrap-line: #6d7d9f; }

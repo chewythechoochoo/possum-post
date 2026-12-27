@@ -1,0 +1,274 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Possum Post: stage demo</title>
+<!-- Everything below resolves from the project root, like the game itself. -->
+<base href="../">
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="css/stage.css">
+<style>
+  @font-face {
+    font-family: 'Grandstander';
+    src: url('node_modules/@fontsource-variable/grandstander/files/grandstander-latin-wght-normal.woff2') format('woff2');
+    font-weight: 100 900;
+  }
+  body { margin: 0; background: #dfe7ec; color: #1b1a1f; font: 15px/1.4 'Grandstander', system-ui, sans-serif; }
+  main { max-width: 480px; margin: 0 auto; padding: 8px; box-sizing: border-box; }
+  #scene { position: relative; height: min(56vh, 460px); border: 6px solid #fff; border-radius: 4px; }
+  h2 { font-size: 14px; margin: 12px 0 4px; }
+  .row { display: flex; flex-wrap: wrap; gap: 5px; }
+  button, select { font: 700 14px/1 'Grandstander', system-ui, sans-serif; padding: 9px 10px; border: 2px solid #1b1a1f; border-radius: 8px; background: #fff; color: inherit; cursor: pointer; }
+  button:active { background: #f0d7a7; }
+  label { display: inline-flex; gap: 5px; align-items: center; }
+  output { display: block; min-height: 1.4em; margin-top: 8px; }
+  body.bare main { max-width: none; padding: 0; }
+  body.bare main > :not(#scene) { display: none; }
+  body.bare #scene { height: 100vh; border: 0; border-radius: 0; }
+</style>
+</head>
+<body>
+<main>
+  <div id="scene"></div>
+  <output id="log">Ready.</output>
+  <h2>Setup</h2>
+  <div class="row">
+    <select id="bg" aria-label="Background"><option>bg_lane<option>bg_marsh<option>bg_frost<option>bg_office</select>
+    <select id="companion" aria-label="Companion"><option>snail<option>hedgehog<option>moth<option>mole<option value="">none</select>
+    <select id="cast" aria-label="Enemies"></select>
+    <select id="speed" aria-label="Speed"><option value="1">1x<option value="2">2x<option value="4">4x</select>
+    <label><input type="checkbox" id="night"> night</label>
+    <label><input type="checkbox" id="calm"> reduced motion</label>
+  </div>
+  <h2>Single beats</h2>
+  <div class="row" id="beats"></div>
+  <h2>Stage calls</h2>
+  <div class="row" id="calls"></div>
+  <h2>Fights</h2>
+  <div class="row" id="fights"></div>
+  <h2>Sounds</h2>
+  <div class="row" id="sounds"></div>
+  <h2>Music</h2>
+  <div class="row" id="music"></div>
+</main>
+
+<script type="module">
+import { createStage } from './src/ui/stage.js';
+import { audio, MUSIC_NAMES, SOUND_NAMES } from './src/audio/audio.js';
+import { ENEMIES, makeEnemy } from './src/data/enemies.js';
+import { createBattle, computeHeroStats } from './src/core/battle.js';
+import { createRng } from './src/core/rng.js';
+import { STAMPS } from './src/data/stamps.js';
+
+const $ = (id) => document.getElementById(id);
+const log = (text) => { $('log').textContent = text; };
+const settings = { reducedMotion: false };
+const stage = createStage($('scene'), { audio, getSettings: () => settings });
+
+// ---- a small fake fight: single beats keep their own HP so the numbers add up ----
+const CASTS = {
+  'one common': ['chompbox'],
+  'two commons': ['hedgefund', 'sprinkler'],
+  'three commons': ['chompbox', 'newtspaper', 'snowgrump'],
+  elite: ['doghouse'],
+  boss: ['binsworth'],
+  'last boss': ['undeliverable'],
+};
+let hero;
+let foes;
+
+function reset() {
+  hero = { hp: 120, maxHp: 120, shield: 0, zip: 40 };
+  foes = CASTS[$('cast').value].map((id, i) => ({
+    uid: `e${i}`, id, name: ENEMIES[id].name, hp: 160, maxHp: 160, shield: 0, burn: 0, fooled: false, stunned: false, intent: 'normal', alive: true,
+  }));
+  stage.setScene({ bg: $('bg').value, night: $('night').checked, companion: $('companion').value || null });
+  stage.setHero(hero);
+  stage.clearEnemies();
+  return stage.setEnemies(foes);
+}
+
+const on = (to) => (to === 'hero' ? hero : foes.find(({ uid }) => uid === to) ?? foes[0]);
+function hit(who, to, kind, dmg, crit = false) {
+  const unit = on(to);
+  const blocked = Math.min(unit.shield, dmg);
+  unit.shield -= blocked;
+  unit.hp = Math.max(1, unit.hp - dmg + blocked);
+  return { t: 'hit', who, to, kind, dmg, crit, blocked, hp: unit.hp, shield: unit.shield };
+}
+const heal = (to, amount) => {
+  const unit = on(to);
+  unit.hp = Math.min(unit.maxHp, unit.hp + amount);
+  return { t: 'heal', to, amount, hp: unit.hp, source: 'soup' };
+};
+const shield = (to, amount) => ({ t: 'shield', to, amount, shield: (on(to).shield += amount), source: 'bubblewrap' });
+const burn = (to, stacks) => ({ t: 'burn', to, stacks: (on(to).burn = stacks) });
+const tick = (to, dmg) => {
+  const unit = on(to);
+  unit.hp = Math.max(1, unit.hp - dmg);
+  unit.burn = Math.max(0, unit.burn - 1);
+  return { t: 'burnTick', to, dmg, hp: unit.hp, shield: unit.shield, stacks: unit.burn };
+};
+const act = (who, kind, to, count = 1) => ({ t: 'act', who, kind, to, count });
+const zip = (value) => ({ t: 'zip', value: (hero.zip = value) });
+const last = () => `e${foes.length - 1}`;
+const letters = (n, spread) => [act('hero', 'letter', 'e0', n), ...Array.from({ length: n }, (_, i) => hit('hero', spread ? `e${i % foes.length}` : 'e0', 'letter', 4 + (i % 3)))];
+
+const BEATS = {
+  round: () => [{ t: 'round', n: 3, overtime: false }],
+  overtime: () => [{ t: 'round', n: 16, overtime: true }],
+  telegraph: () => [{ t: 'telegraph', who: 'e0', name: 'Big Bite' }],
+  basic: () => [act('hero', 'basic', 'e0'), hit('hero', 'e0', 'basic', 14), zip(65)],
+  crit: () => [act('hero', 'basic', 'e0'), hit('hero', 'e0', 'basic', 31, true), zip(90)],
+  'basic + letters': () => [act('hero', 'basic', 'e0'), hit('hero', 'e0', 'basic', 14), ...letters(3)],
+  'combo x3': () => [act('hero', 'basic', 'e0'), hit('hero', 'e0', 'basic', 14), ...[9, 8, 10].flatMap((n) => [act('hero', 'combo', 'e0'), hit('hero', 'e0', 'combo', n)])],
+  'letters + combo': () => [act('hero', 'basic', 'e0'), hit('hero', 'e0', 'basic', 14), ...letters(2), act('hero', 'combo', 'e0'), hit('hero', 'e0', 'combo', 9)],
+  'bulk mail': () => letters(4, true),
+  'mail storm': () => letters(12, true),
+  special: () => [act('hero', 'special', 'e0', foes.length), zip(0), ...foes.map((f, i) => hit('hero', f.uid, 'special', i ? 14 : 42, !i))],
+  dodge: () => [act('hero', 'basic', 'e0'), { t: 'miss', who: 'hero', to: 'e0', reason: 'dodge' }],
+  block: () => [act('hero', 'basic', 'e0'), { t: 'miss', who: 'hero', to: 'e0', reason: 'block' }],
+  reflect: () => [act('hero', 'basic', 'e0'), hit('hero', 'e0', 'basic', 14), { t: 'reflect', to: 'hero', dmg: 2, hp: (hero.hp -= 2), shield: hero.shield }],
+  companion: () => [act('companion', 'companion', 'e0'), hit('companion', 'e0', 'companion', 4)],
+  pins: () => [act('companion', 'pin', 'e0', 3), ...[0, 1, 2].map((i) => hit('companion', `e${i % foes.length}`, 'pin', 2))],
+  burn: () => foes.map((f) => burn(f.uid, Math.min(20, f.burn + 5))),
+  'burn tick': () => foes.map((f) => tick(f.uid, 6)),
+  'royal seal': () => foes.map((f) => ({ t: 'explode', to: f.uid, dmg: 24, hp: (f.hp = Math.max(1, f.hp - 24)), shield: 0 })),
+  heal: () => [heal('hero', 9)],
+  'enemy heal': () => [heal('e0', 10)],
+  shield: () => [shield('hero', 24)],
+  'enemy shield': () => [shield('e0', 30)],
+  charge: () => [{ t: 'charge', value: 0, max: 2 }, { t: 'charge', value: 1, max: 2 }],
+  'enemy basic': () => [act('e0', 'basic', 'hero'), hit('e0', 'hero', 'basic', 7), zip(hero.zip + 8)],
+  'enemy multi': () => [act(last(), 'multi', 'hero', 3), ...[2, 3, 2].map((n) => hit(last(), 'hero', 'multi', n))],
+  'hit + counter': () => [act('e0', 'basic', 'hero'), hit('e0', 'hero', 'basic', 7), act('hero', 'counter', 'e0'), hit('hero', 'e0', 'counter', 10)],
+  heavy: () => [{ t: 'telegraph', who: 'e0', name: 'Big Bite' }, act('e0', 'heavy', 'hero'), hit('e0', 'hero', 'heavy', 24)],
+  'play dead': () => [{ t: 'playdead', on: true }, { t: 'charge', value: 0, max: 2 }, heal('hero', 5)],
+  'get up': () => [{ t: 'playdead', on: false }],
+  'fooled heavy': () => [act('e0', 'heavy', 'hero'), { t: 'miss', who: 'e0', to: 'hero', reason: 'playdead' }, { t: 'fooled', who: 'e0' }],
+  unfooled: () => [{ t: 'unfooled', who: 'e0' }],
+  stun: () => [{ t: 'stun', who: 'e0' }],
+  chill: () => [{ t: 'stun', who: 'companion' }],
+  skip: () => [{ t: 'skip', who: 'companion', reason: 'chill' }, { t: 'skip', who: 'e0', reason: 'stun' }],
+  confiscate: () => [{ t: 'confiscate', who: 'e0', stampId: 'papercut', rounds: 2 }],
+  restore: () => [{ t: 'restore', stampId: 'papercut' }],
+  debuff: () => [{ t: 'debuff', to: 'hero', stat: 'atk', stacks: 2 }],
+  'hero revive': () => [act('e0', 'heavy', 'hero'), { ...hit('e0', 'hero', 'heavy', 60), hp: 0 }, { t: 'revive', who: 'hero', hp: (hero.hp = 54) }],
+  'enemy revive': () => [act('hero', 'basic', 'e0'), { ...hit('hero', 'e0', 'basic', 60), hp: 0 }, { t: 'revive', who: 'e0', hp: (foes[0].hp = 64) }],
+  death: () => [act('hero', 'basic', 'e0'), { ...hit('hero', 'e0', 'basic', 60, true), hp: 0 }, { t: 'death', who: 'e0' }],
+  win: () => [...foes.map((f) => ({ t: 'death', who: f.uid })), { t: 'end', result: 'win' }],
+  lose: () => [act('e0', 'basic', 'hero'), { ...hit('e0', 'hero', 'basic', 20), hp: 0 }, { t: 'death', who: 'hero' }, { t: 'end', result: 'lose' }],
+  'unknown units': () => [act('e9', 'heavy', 'hero'), { t: 'hit', who: 'e9', to: 'e8', kind: 'basic', dmg: 3, crit: false, blocked: 0, hp: 1, shield: 0 }, { t: 'death', who: 'e7' }, { t: 'stun', who: 'nobody' }],
+};
+
+async function beat(name) {
+  const started = performance.now();
+  await stage.play(BEATS[name]());
+  const took = Math.round(performance.now() - started);
+  log(`${name}: ${took} ms`);
+  return took;
+}
+
+// ---- real fights with the battle engine ----
+let fightId = 0;
+async function fight({ enemies, day = 9, chapter = 1, stamps = [], seed = 7, dodge = 0.8, companion = $('companion').value || null, maxBeats = Infinity }) {
+  fightId += 1;
+  const id = fightId;
+  const base = computeHeroStats({ level: Math.round(day / 2.7), upgrades: {}, gear: [], stamps, runMods: {} });
+  const rng = createRng(seed);
+  const battle = createBattle({
+    hero: { ...base, hp: base.maxHp }, stamps, companion, rng, autoPlayDead: false, reviveAvailable: true, bonusCharges: 1,
+    enemies: enemies.map((enemy) => makeEnemy(enemy, day, chapter, { count: enemies.length })),
+    isBoss: ENEMIES[enemies[0]].role === 'boss',
+  });
+  const { state } = battle;
+  stage.setScene({ bg: $('bg').value, night: $('night').checked, companion });
+  stage.clearEnemies();
+  stage.setHero(state.hero);
+  await stage.setEnemies(state.enemies);
+  const times = { hero: [], enemy: [], round: [], companion: [] };
+  for (let beats = 0; !state.over && beats < maxBeats && id === fightId; beats += 1) {
+    const events = battle.next();
+    const started = performance.now();
+    await stage.play(events);
+    const actor = events.find(({ t }) => t === 'act' || t === 'round');
+    const kind = actor?.t === 'round' ? 'round' : actor?.who?.startsWith('e') ? 'enemy' : actor?.who;
+    times[kind]?.push(Math.round(performance.now() - started));
+    log(`round ${state.round}, ${kind ?? 'other'} beat: ${Math.round(performance.now() - started)} ms`);
+    if (events.some(({ t }) => t === 'telegraph') && rng.chance(dodge)) await stage.play(battle.playDead());
+  }
+  return { result: state.result, rounds: state.round, times };
+}
+
+const RANKED = (ids) => ids.map((id) => ({ id, rank: 2 }));
+const FIGHTS = {
+  'day 2': { enemies: ['chompbox'], day: 2 },
+  'three commons, airmail': { enemies: ['hedgefund', 'sprinkler', 'chompbox'], day: 11, stamps: RANKED(['papercut', 'bulkmail', 'mailstorm', 'tailwind', 'window']) },
+  'elite, hot wax': { enemies: ['doghouse'], day: 9, stamps: RANKED(['drippy', 'wick', 'flammable', 'royalseal', 'rushhour']) },
+  'marsh, express': { enemies: ['brollybat', 'puddle', 'newtspaper'], day: 12, chapter: 2, stamps: RANKED(['doubleknock', 'rushhour', 'sameday', 'signature', 'returned']) },
+  'frost pair': { enemies: ['snowgrump', 'prickicle'], day: 10, chapter: 3, stamps: RANKED(['bubblewrap', 'coverage', 'soup', 'moneyback', 'corners']) },
+  'boss Binsworth': { enemies: ['binsworth'], day: 25, stamps: RANKED(STAMPS.slice(0, 14).map(({ id }) => id)) },
+  'boss Undeliverable': { enemies: ['undeliverable'], day: 25, chapter: 3, stamps: STAMPS.map(({ id }) => ({ id, rank: 3 })) },
+};
+
+const CALLS = {
+  'walk 1.2 s': () => stage.walk(1200),
+  'walk 3 s': () => stage.walk(3000),
+  'show fox': () => stage.showNpc('npc_fox'),
+  'show sleeping mailbox': () => stage.showNpc('en_chompbox'),
+  'hide npc': () => stage.hideNpc(),
+  celebrate: () => stage.celebrate(),
+  defeat: () => stage.defeat(),
+  idle: () => stage.setPose('idle'),
+  hurt: () => stage.setPose('hurt'),
+  'clear enemies': () => stage.clearEnemies(),
+  'fall out of the page': () => { stage.play(BEATS.special()); setTimeout(() => stage.destroy(), 200); },
+};
+
+function buttons(id, names, run) {
+  for (const name of names) {
+    const button = document.createElement('button');
+    button.textContent = name;
+    button.addEventListener('click', () => run(name));
+    $(id).append(button);
+  }
+}
+
+$('cast').append(...Object.keys(CASTS).map((name) => new Option(name)));
+buttons('beats', ['reset', ...Object.keys(BEATS)], (name) => (name === 'reset' ? reset() : beat(name)));
+buttons('calls', Object.keys(CALLS), (name) => CALLS[name]());
+buttons('fights', ['stop', ...Object.keys(FIGHTS)], (name) => (name === 'stop' ? (fightId += 1) : fight(FIGHTS[name])));
+buttons('sounds', SOUND_NAMES, (name) => audio.play(name));
+buttons('music', ['none', ...MUSIC_NAMES], (name) => audio.music(name === 'none' ? null : name));
+for (const id of ['bg', 'companion', 'cast', 'night']) $(id).addEventListener('change', reset);
+$('speed').addEventListener('change', () => stage.setSpeed(Number($('speed').value)));
+$('calm').addEventListener('change', () => { settings.reducedMotion = $('calm').checked; });
+addEventListener('pointerdown', () => audio.unlock(), { once: true });
+
+// ---- for scripted screenshots: demo.setup({...}), demo.beat(name), demo.at(name, ms) ----
+window.demo = {
+  stage, audio, settings, beat, fight, FIGHTS, BEATS,
+  bare: () => document.body.classList.add('bare'),
+  async setup({ bg = 'bg_lane', cast = 'one common', companion = 'snail', night = false, calm = false, speed = 1 } = {}) {
+    settings.reducedMotion = calm;
+    $('bg').value = bg;
+    $('cast').value = cast;
+    $('companion').value = companion;
+    $('night').checked = night;
+    await document.fonts.load('900 20px Grandstander');
+    stage.setSpeed(speed);
+    await reset();
+    await new Promise((resolve) => setTimeout(resolve, 250));
+  },
+  // Starts a beat and freezes the scene `ms` after its start, for a still picture.
+  async at(name, ms) {
+    beat(name);
+    await new Promise((resolve) => setTimeout(resolve, ms));
+    document.querySelector('.st-stage')?.getAnimations({ subtree: true }).forEach((animation) => animation.pause());
+  },
+};
+await reset();
+</script>
+</body>
+</html>

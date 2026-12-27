@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#E7DCC3">
+  <meta name="description" content="Possum Post, a small autobattler about delivering the mail.">
+  <title>Possum Post</title>
+  <link rel="icon" type="image/webp" href="assets/img/ic_letter.webp">
+  <link rel="stylesheet" href="dist/game.css">
+</head>
+<body>
+  <!-- Shared SVG filters: "wobble" makes straight edges look hand-inked, "worn" makes ink look badly stamped. -->
+  <svg class="defs" width="0" height="0" aria-hidden="true" focusable="false">
+    <filter id="wobble-a" x="-4%" y="-8%" width="108%" height="116%">
+      <feTurbulence type="fractalNoise" baseFrequency="0.017" numOctaves="1" seed="4" />
+      <feDisplacementMap in="SourceGraphic" scale="9" xChannelSelector="R" yChannelSelector="G" />
+      <feGaussianBlur stdDeviation="0.3" />
+    </filter>
+    <filter id="wobble-b" x="-4%" y="-8%" width="108%" height="116%">
+      <feTurbulence type="fractalNoise" baseFrequency="0.022" numOctaves="1" seed="19" />
+      <feDisplacementMap in="SourceGraphic" scale="8" xChannelSelector="R" yChannelSelector="G" />
+      <feGaussianBlur stdDeviation="0.3" />
+    </filter>
+    <filter id="worn" x="-5%" y="-5%" width="110%" height="110%">
+      <feTurbulence type="fractalNoise" baseFrequency="0.55" numOctaves="3" seed="8" result="grain" />
+      <feColorMatrix in="grain" type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 -5.4 0 0 3.55" result="holes" />
+      <feComposite in="SourceGraphic" in2="holes" operator="in" result="patchy" />
+      <feTurbulence type="fractalNoise" baseFrequency="0.05" numOctaves="2" seed="2" result="bend" />
+      <feDisplacementMap in="patchy" in2="bend" scale="3" xChannelSelector="R" yChannelSelector="G" />
+    </filter>
+  </svg>
+  <div id="app"></div>
+  <noscript>Possum Post needs JavaScript. The possum apologises for the inconvenience.</noscript>
+  <script src="dist/game.js" defer></script>
+</body>
+</html>

@@ -1,0 +1,17 @@
+{
+  "name": "possum-post",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node build.mjs",
+    "start": "npm run build && python3 -m http.server 5173 --bind 127.0.0.1",
+    "test": "node --test tests/*.test.mjs",
+    "sim": "node tools/sim.mjs"
+  },
+  "devDependencies": {
+    "@fontsource-variable/grandstander": "^6.0.1",
+    "esbuild": "^0.28.2",
+    "puppeteer-core": "^26.3.0"
+  }
+}

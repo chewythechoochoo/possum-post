@@ -1,0 +1,512 @@
+/* The battle scene. Positions are percentages of the scene, sizes are multiples of --u. */
+
+.st-stage {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  container-type: size;
+  background: var(--sky, #c5ebe8);
+  font-family: 'Grandstander', 'Comic Sans MS', system-ui, sans-serif;
+  color: var(--ink, #1b1a1f);
+  user-select: none;
+  -webkit-user-select: none;
+  pointer-events: none;
+  --speed: 1;
+}
+
+.st-stage [hidden] {
+  display: none;
+}
+
+.st-camera {
+  --u: min(1cqw, 1.1cqh);
+  position: absolute;
+  inset: 0;
+}
+
+.st-units,
+.st-fx,
+.st-weather {
+  position: absolute;
+  inset: 0;
+  isolation: isolate;
+}
+
+/* ---- scenery: a little larger than the scene, so a shake never shows an edge ---- */
+
+.st-ground,
+.st-night,
+.st-front {
+  position: absolute;
+  inset: -14px;
+  overflow: hidden;
+}
+
+.st-strip {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 300%;
+  display: flex;
+  will-change: transform;
+}
+
+.st-tile {
+  flex: 0 0 calc(100% / 3 + 1px);
+  margin-right: -1px;
+  height: 100%;
+  object-fit: cover;
+  object-position: 50% 84%;
+}
+
+.st-tile.mirrored {
+  transform: scaleX(-1);
+}
+
+.st-front {
+  overflow: visible;
+}
+
+.st-row {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  width: 200%;
+  height: 0;
+  will-change: transform;
+}
+
+.st-row > .ink {
+  position: absolute;
+  bottom: 5px;
+  translate: -50% 0;
+}
+
+.st-night {
+  background: #4a5590;
+  mix-blend-mode: multiply;
+  opacity: 0;
+  transition: opacity 0.6s;
+}
+
+.st-night.on {
+  opacity: 0.9;
+}
+
+.st-star {
+  position: absolute;
+  border-radius: 50%;
+  background: #fdf3c8;
+}
+
+.st-moon {
+  position: absolute;
+  right: 12%;
+  top: 7%;
+  width: calc(var(--u) * 11);
+  aspect-ratio: 1;
+  border-radius: 48% 52% 50% 50% / 52% 48% 52% 48%;
+  background: #fdf3c8;
+  border: 2.5px solid var(--ink, #1b1a1f);
+}
+
+.st-speck {
+  position: absolute;
+  top: 0;
+  border-radius: 50%;
+}
+
+.st-snow {
+  background: #fff;
+  box-shadow: 0 0 0 1px rgb(90 120 150 / 0.35);
+}
+
+.st-motes {
+  background: #f6ef9f;
+  box-shadow: 0 0 0 1.5px rgb(90 100 50 / 0.45);
+}
+
+/* ---- units: a point at the feet, everything else hangs from it ---- */
+
+.st-unit {
+  --side: calc(var(--size) * var(--u));
+  --w: calc(var(--side) * var(--fw, 1));
+  --h: calc(var(--side) * var(--fh, 1));
+  position: absolute;
+  left: calc(var(--x) * 1%);
+  top: calc(var(--y) * 1%);
+  width: 0;
+  height: 0;
+}
+
+.st-body {
+  position: absolute;
+  left: calc(var(--w) / -2);
+  bottom: 0;
+  width: var(--w);
+  height: var(--h);
+  transform-origin: 50% 100%;
+}
+
+.st-react,
+.st-posture,
+.st-breath,
+.st-white,
+.st-overlay {
+  position: absolute;
+  inset: 0;
+  transform-origin: 50% 100%;
+}
+
+.st-sprite {
+  position: absolute;
+  left: 50%;
+  bottom: 0;
+  translate: -50% 0;
+  width: calc(var(--side) * var(--fw, 1));
+  height: calc(var(--side) * var(--fh, 1));
+  max-width: none;
+  opacity: 0;
+}
+
+.st-sprite.on {
+  opacity: 1;
+}
+
+.st-white {
+  opacity: 0;
+  filter: brightness(0) invert(1);
+}
+
+.st-shadow {
+  position: absolute;
+  left: calc(var(--w) * -0.44);
+  top: calc(var(--side) * -0.05);
+  width: calc(var(--w) * 0.88);
+  height: calc(var(--side) * 0.12);
+  border-radius: 50%;
+  background: #4b3a2c;
+  opacity: 0.24;
+}
+
+.st-is-night .st-shadow {
+  background: #0d1030;
+  opacity: 0.4;
+}
+
+/* A flat pool of lantern light around the possum at night. */
+.st-is-night .st-hero::before {
+  content: '';
+  position: absolute;
+  left: calc(var(--side) * -0.95);
+  top: calc(var(--side) * -0.24);
+  width: calc(var(--side) * 1.9);
+  height: calc(var(--side) * 0.48);
+  border-radius: 50%;
+  background: #ffe9a8;
+  opacity: 0.22;
+}
+
+/* ---- marks on a sprite ---- */
+
+.ink {
+  display: block;
+  overflow: visible;
+}
+
+.st-mark {
+  position: absolute;
+}
+
+.st-mark-alarm {
+  left: calc(var(--u) * -5);
+  top: calc(var(--u) * -3);
+  width: calc(var(--u) * 14);
+}
+
+.st-mark-riddle {
+  right: 0;
+  top: calc(var(--u) * 2);
+  width: calc(var(--u) * 9);
+}
+
+.st-mark-wrap {
+  left: -8%;
+  top: -7%;
+  width: 116%;
+  height: 112%;
+}
+
+.st-mark-burn {
+  inset: 0;
+}
+
+.st-mark-burn > .ink {
+  position: absolute;
+  left: 50%;
+  top: 11%;
+  width: 34%;
+  translate: -50% 0;
+}
+
+.st-flames {
+  position: absolute;
+  left: 4%;
+  right: 4%;
+  bottom: calc(var(--u) * -1.2);
+  display: flex;
+  justify-content: space-evenly;
+}
+
+.st-flames > .ink {
+  width: calc(var(--u) * 5.4);
+  transform-origin: 50% 100%;
+}
+
+.st-flames > .ink:nth-child(even) {
+  width: calc(var(--u) * 4.2);
+  align-self: flex-end;
+}
+
+.st-mark-daze {
+  left: 50%;
+  top: 8%;
+}
+
+.st-mark-daze > .ink {
+  position: absolute;
+  width: calc(var(--u) * 5);
+  margin: calc(var(--u) * -2.5);
+}
+
+.st-mark-chill {
+  inset: 0;
+}
+
+.st-mark-chill > .ink {
+  position: absolute;
+  width: calc(var(--u) * 4.4);
+}
+
+.st-mark-chill > .ink:nth-child(1) { left: 2%; top: 6%; }
+.st-mark-chill > .ink:nth-child(2) { right: 0; top: -8%; }
+.st-mark-chill > .ink:nth-child(3) { right: 18%; bottom: 8%; }
+
+/* ---- bars ---- */
+
+.st-bars {
+  position: absolute;
+  left: 0;
+  bottom: calc(var(--h) + 7px);
+  width: clamp(54px, var(--side) * 0.84, 190px);
+  translate: -50% 0;
+}
+
+.st-bar {
+  position: relative;
+  height: 12px;
+  overflow: hidden;
+  border: 2.5px solid var(--ink, #1b1a1f);
+  border-radius: 7px 5px 8px 5px / 6px 8px 5px 7px;
+  background: #3a3740;
+}
+
+.st-fill,
+.st-chip,
+.st-shield,
+.st-zip-fill {
+  position: absolute;
+  inset: 0;
+  transform-origin: 0 50%;
+  transition: transform calc(160ms / var(--speed)) ease-out;
+}
+
+.st-chip {
+  background: #fff3cf;
+  transition: transform calc(420ms / var(--speed)) cubic-bezier(0.5, 0, 0.4, 1) calc(260ms / var(--speed));
+}
+
+.st-fill {
+  background: var(--coral, #e4574c);
+}
+
+.st-friend .st-fill {
+  background: #74b985;
+}
+
+.st-friend .low .st-fill {
+  background: #ee9b45;
+}
+
+.st-shield {
+  background: #a9dcf4;
+}
+
+.st-zip {
+  position: relative;
+  width: 82%;
+  height: 8px;
+  margin: -1.5px auto 0;
+  overflow: hidden;
+  border: 2px solid var(--ink, #1b1a1f);
+  border-radius: 3px 4px 6px 5px;
+  background: #3a3740;
+}
+
+.st-zip-fill {
+  background: #6fb3d9;
+}
+
+.st-zip.full .st-zip-fill {
+  background: var(--gold, #f3c74f);
+}
+
+.st-over-bar {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 4px;
+  min-height: 18px;
+  margin: 0 1px 2px;
+}
+
+.st-label,
+.st-pip {
+  font-size: 14px;
+  font-weight: 800;
+  line-height: 1;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+  text-shadow:
+    1.5px 0 #f4f8fa, -1.5px 0 #f4f8fa, 0 1.5px #f4f8fa, 0 -1.5px #f4f8fa,
+    1px 1px #f4f8fa, -1px 1px #f4f8fa, 1px -1px #f4f8fa, -1px -1px #f4f8fa;
+}
+
+.st-pips {
+  display: flex;
+  gap: 5px;
+}
+
+.st-pip {
+  display: flex;
+  align-items: flex-end;
+  gap: 1px;
+}
+
+.st-pip > .ink {
+  width: 13px;
+}
+
+.st-pip[data-kind='atk'] > .ink,
+.st-pip[data-kind='taken'] > .ink {
+  width: 18px;
+}
+
+/* ---- effects ---- */
+
+.fx {
+  position: absolute;
+  translate: -50% -50%;
+}
+
+.st-parcel {
+  width: calc(var(--u) * 46);
+  translate: -50% -96%;
+  transform-origin: 50% 100%;
+}
+
+.st-target {
+  width: calc(var(--u) * 48);
+  height: calc(var(--u) * 9);
+  border-radius: 50%;
+  background: var(--ink, #1b1a1f);
+}
+
+.st-card {
+  padding: calc(var(--u) * 0.9);
+  aspect-ratio: 5 / 6;
+  display: grid;
+  place-items: center;
+  background: #fffdf6;
+  border: 2.5px dotted var(--ink, #1b1a1f);
+  border-radius: 3px;
+}
+
+.st-card .st-sprite {
+  position: static;
+  translate: none;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  opacity: 1;
+}
+
+/* Hand-lettered numbers. The ink outline is a copy behind the text, so it never eats into the letters. */
+.fx-num {
+  --fill: #fffdf6;
+  isolation: isolate;
+  font-weight: 900;
+  line-height: 1;
+  white-space: nowrap;
+  letter-spacing: 0.01em;
+  color: var(--fill);
+}
+
+.fx-num::before {
+  content: attr(data-text);
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  color: var(--ink, #1b1a1f);
+  -webkit-text-stroke: 0.24em var(--ink, #1b1a1f);
+  stroke-linejoin: round;
+}
+
+.fx-num[data-tone='combo'] { --fill: #ffb3a4; }
+.fx-num[data-tone='counter'] { --fill: #cbbdf0; }
+.fx-num[data-tone='letter'] { --fill: #a5dcf7; }
+.fx-num[data-tone='special'] { --fill: #ff8a6e; }
+.fx-num[data-tone='friend'] { --fill: #c3ecc6; }
+.fx-num[data-tone='burn'] { --fill: #ffb45c; }
+.fx-num[data-tone='crit'] { --fill: #ffd84f; }
+.fx-num[data-tone='hurt'] { --fill: #ff9488; }
+.fx-num[data-tone='heavy'] { --fill: #ff6a5a; }
+.fx-num[data-tone='heal'] { --fill: #a4e6a9; }
+.fx-num[data-tone='shield'] { --fill: #c4ecff; }
+
+.fx-word {
+  padding: 0.28em 0.5em 0.18em;
+  border: 0.13em solid currentColor;
+  border-radius: 0.28em 0.18em 0.32em 0.2em / 0.2em 0.32em 0.18em 0.28em;
+  outline: 0.1em solid #fffdf6;
+  background: #fffdf6;
+  color: #c93529;
+  font-weight: 900;
+  line-height: 1;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.fx-word[data-tone='blue'] {
+  color: var(--postal, #3f5f8a);
+}
+
+.st-veil {
+  position: absolute;
+  inset: 0;
+  background: #2b2a45;
+  opacity: 0;
+  transition: opacity 0.5s;
+}
+
+.st-veil.on {
+  opacity: 0.34;
+}
+
+.st-calm .st-fill,
+.st-calm .st-chip,
+.st-calm .st-shield,
+.st-calm .st-zip-fill {
+  transition-duration: 1ms;
+  transition-delay: 0s;
+}
