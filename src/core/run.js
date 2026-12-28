@@ -2,10 +2,12 @@
 // Every function that changes a run returns {ok, ...}; `ok: false` means nothing happened.
 
 import { createRng, hashSeed } from './rng.js';
-import { computeHeroStats, createBattle } from './battle.js';
+import { battleExtras, computeHeroStats, createBattle } from './battle.js';
 import { STAMPS, STAMP_BY_ID, RARITIES } from '../data/stamps.js';
 import { ENEMIES, makeEnemy } from '../data/enemies.js';
 import { GEAR, MAX_STARS } from '../data/gear.js';
+import { CARRIERS } from '../data/carriers.js';
+import { COMPANIONS } from '../data/companions.js';
 import {
   CHAPTER_BY_ID, ROUTE_PLAN, LAP_PLAN, DAY_LABELS, NIGHT_BACKGROUNDS, QUIET_LINES, FIRST_DAY_LINES, CLEAR_LINES,
 } from '../data/chapters.js';
@@ -105,6 +107,7 @@ function addStamp(run, id, ranks) {
 
 export function heroStats(run) {
   return computeHeroStats({
+    base: CARRIERS[run.carrier].base,
     level: run.level,
     upgrades: run.upgrades,
     gear: run.gear,
@@ -144,7 +147,7 @@ function extendRoute(run, rng) {
   planDays(chapter.endless ? LAP_PLAN : ROUTE_PLAN, rng).forEach((kind, i) => {
     const day = { day: start + i + 1, kind };
     if (kind === 'elite') day.enemy = choose(chapter.elites, lastOf('elite'));
-    if (kind === 'boss') day.enemy = choose(chapter.bosses, lastOf('boss'));
+    if (kind === 'boss') day.enemy = run.firstBoss ? chapter.bosses[0] : choose(chapter.bosses, lastOf('boss'));
     run.route.push(day);
   });
 }
@@ -181,7 +184,7 @@ export function sceneOf(run) {
 // ---------------------------------------------------------------- start
 
 export function newRun({ chapterId, meta, seed = 1 }) {
-  const { upgrades, gear, companion, stats } = structuredClone(meta);
+  const { upgrades, gear, party, carrier, stats, cleared, unlocked } = structuredClone(meta);
   const run = {
     v: RUN_VERSION,
     seed,
@@ -199,7 +202,8 @@ export function newRun({ chapterId, meta, seed = 1 }) {
     hp: 0,
     stamps: [],
     mods: {},
-    companion,
+    carrier,
+    party: party.filter(Boolean),
     gear,
     upgrades,
     reviveUsed: false,
@@ -216,6 +220,8 @@ export function newRun({ chapterId, meta, seed = 1 }) {
     collected: {},
     gearDrops: [],
     gearPromised: !stats.elites,
+    locked: STAMPS.filter((s) => s.unlock && !unlocked.stamps.includes(s.id)).map((s) => s.id),
+    firstBoss: !CHAPTER_BY_ID[chapterId].endless && !cleared[chapterId],
     seen: { events: [], forks: [], texts: [] },
     result: null,
     ending: null,
@@ -226,7 +232,7 @@ export function newRun({ chapterId, meta, seed = 1 }) {
     if (chapterOf(run).endless) extendRoute(run, rng);
     run.hp = heroStats(run).maxHp;
     log(run, FIRST_DAY_LINES[chapterId]);
-    if (upgrades.earlyBird) queueDraft(run, 'event', upgrades.earlyBird > 1 ? 'priority' : 'standard');
+    if (upgrades.earlyBird) queueDraft(run, 'early', upgrades.earlyBird > 1 ? 'priority' : 'standard');
     settle(run, rng);
   });
   return run;
@@ -402,7 +408,7 @@ export function chooseEvent(run, optionId) {
     const option = optionsOf(EVENT_BY_ID[id], data).find((o) => o.id === optionId);
     run.event = null;
     const outcome = option.resolve(context(run, rng, data));
-    log(run, `${title}: ${shown.label}. ${outcome.title}.`, img);
+    log(run, `${title}: ${shown.label}.${outcome.title === shown.label ? '' : ` ${outcome.title}.`}`, img);
     settle(run, rng);
     return { ok: true, outcome };
   });
@@ -476,7 +482,9 @@ export function startBattle(run, { autoPlayDead = false } = {}) {
   return createBattle({
     hero: { ...heroStats(run), hp: run.hp },
     stamps: structuredClone(run.stamps),
-    companion: run.companion,
+    carrier: run.carrier,
+    party: run.party,
+    extras: battleExtras(run),
     enemies: enemies.map((id) => makeEnemy(id, run.day, run.chapterId, mods)),
     rng: createRng(hashSeed(`${run.seed}/${run.day}/battle`)),
     isBoss: kind === 'boss',
@@ -500,7 +508,7 @@ export function finishBattle(run, battle) {
     tally.kills += state.enemies.filter((e) => !e.alive).length;
 
     if (!won) {
-      const killer = state.enemies.find((e) => e.alive).id;
+      const killer = (state.enemies.find((e) => e.alive) ?? state.enemies[0]).id;
       run.hp = 0;
       endRun(run, 'lose', DEFEAT_LINES[killer], killer);
       return { ok: true, won, xp: 0, coins: 0, levelUps: 0, gearDrop: null };
@@ -612,7 +620,7 @@ function settle(run, rng) {
 }
 
 const rankOf = (run, id) => run.stamps.find((s) => s.id === id)?.rank ?? 0;
-const draftable = (run) => STAMPS.filter((s) => rankOf(run, s.id) < MAX_RANK);
+const draftable = (run) => STAMPS.filter((s) => rankOf(run, s.id) < MAX_RANK && !run.locked.includes(s.id));
 
 // `pool` is a rarity, 'normal' for the usual weights, or 'elite' for a guaranteed golden stamp plus two usual ones.
 function rollOptions(run, rng, pool, exclude = []) {
@@ -672,10 +680,24 @@ export function skipDraft(run) {
 
 // ---------------------------------------------------------------- loading
 
+// Routes saved before the party and the other carriers existed.
+export function updateRun(run) {
+  if (run?.v !== RUN_VERSION || run.party) return run;
+  const { companion, ...rest } = run;
+  return {
+    ...rest,
+    carrier: 'possum',
+    party: companion ? [companion] : [],
+    locked: STAMPS.filter((s) => s.unlock).map((s) => s.id),
+    firstBoss: false,
+  };
+}
+
 // A saved run is only trusted if its parts fit together.
 export function isValidRun(run) {
   try {
     if (run.v !== RUN_VERSION || !CHAPTER_BY_ID[run.chapterId] || !PHASES.includes(run.phase)) return false;
+    if (!CARRIERS[run.carrier] || !run.party.every((id) => COMPANIONS[id]) || !Array.isArray(run.locked)) return false;
     if (!run.stamps.every((s) => STAMP_BY_ID[s.id] && s.rank >= 1 && s.rank <= MAX_RANK)) return false;
     if (!run.route.every((d, i) => d.day === i + 1 && DAY_LABELS[d.kind]) || !dayInfo(run, run.day)) return false;
     const numbers = [run.coins, run.hp, run.level, run.xp, run.xpNext, run.rngState, run.rerolls];

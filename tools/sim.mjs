@@ -3,11 +3,13 @@
 //   node tools/sim.mjs                              the clear rates in docs/DESIGN.md section 3, next to their targets
 //   node tools/sim.mjs --chapter 2 --upgrades half  one setup in detail
 //   node tools/sim.mjs --families                   how strong each stamp family is
+//   node tools/sim.mjs --enemies                    how much each enemy hurts, next to the others of its kind
+//   node tools/sim.mjs --cast --chapter 2           clear rates per carrier and per companion
 //
 // Options (defaults in brackets):
 //   --chapter 1..4 [1]           --upgrades none|half|full [none]     --accuracy 0..1 [0.75]  share of heavies answered
 //   --policy family|careful|random|<family id> [family]              --runs N [500]          --seed text [sim]
-//   --companion id|none [by upgrade level]
+//   --party id,id|none [by upgrade level]    --carrier possum|armadillo|pigeon [possum]
 
 import { Worker, isMainThread, parentPort, workerData } from 'node:worker_threads';
 import { availableParallelism } from 'node:os';
@@ -22,7 +24,9 @@ import { defaultMeta, applyRunResult } from '../src/core/meta.js';
 import { UPGRADES } from '../src/data/upgrades.js';
 import { STAMPS, STAMP_BY_ID, FAMILIES, familyCounts } from '../src/data/stamps.js';
 import { CHAPTER_BY_ID } from '../src/data/chapters.js';
-import { makeEnemy } from '../src/data/enemies.js';
+import { CARRIERS } from '../src/data/carriers.js';
+import { COMPANIONS } from '../src/data/companions.js';
+import { ENEMIES, makeEnemy } from '../src/data/enemies.js';
 
 const ENDLESS_DAY_LIMIT = 200;
 const THREADS = Math.min(8, availableParallelism());
@@ -30,12 +34,13 @@ const THREADS = Math.min(8, availableParallelism());
 // ---------------------------------------------------------------- the player between routes
 
 const LOADOUTS = {
-  none: { share: 0, stars: 1, equipped: { hat: 'cap', bag: 'satchel', charm: null }, companion: 'snail' },
-  half: { share: 0.5, stars: 2, equipped: { hat: 'cap', bag: 'satchel', charm: 'bell' }, companion: 'hedgehog' },
-  full: { share: 1, stars: 5, equipped: { hat: 'cone', bag: 'satchel', charm: 'bell' }, companion: 'moth' },
+  none: { share: 0, stars: 1, equipped: { hat: 'cap', bag: 'satchel', charm: null }, party: ['snail', 'hedgehog'] },
+  half: { share: 0.5, stars: 2, equipped: { hat: 'cap', bag: 'satchel', charm: 'bell' }, party: ['snail', 'hedgehog'] },
+  full: { share: 1, stars: 5, equipped: { hat: 'cone', bag: 'satchel', charm: 'bell' }, party: ['snail', 'mole'] },
 };
 
-export function makeMeta({ upgrades = 'none', companion } = {}) {
+// `chapter` decides who can be there: the second place in the party opens after Sunny Lane.
+export function makeMeta({ upgrades = 'none', party, carrier = 'possum', chapter = 1 } = {}) {
   const loadout = LOADOUTS[upgrades];
   const meta = defaultMeta();
   meta.stats.elites = loadout.share > 0 ? 1 : 0;
@@ -46,9 +51,13 @@ export function makeMeta({ upgrades = 'none', companion } = {}) {
   });
   meta.gear.equipped = { ...loadout.equipped };
   for (const id of Object.values(loadout.equipped)) if (id) meta.gear.owned[id] = loadout.stars;
-  const friend = companion ?? loadout.companion;
-  meta.companion = friend === 'none' ? null : friend;
-  meta.companions = [...new Set(['snail', meta.companion ?? 'snail'])];
+  const friends = party ?? (chapter === 1 && upgrades !== 'full' ? ['snail'] : loadout.party);
+  meta.party = [friends[0] ?? null, friends[1] ?? null];
+  meta.carrier = carrier;
+  meta.unlocked = {
+    places: 2, companions: Object.keys(COMPANIONS), carriers: Object.keys(CARRIERS),
+    stamps: loadout.share > 0 ? STAMPS.filter((s) => s.unlock).map((s) => s.id) : [],
+  };
   return meta;
 }
 
@@ -146,8 +155,8 @@ export function playRoute(run, bot, { persist = (r) => r, onFight = () => {} } =
 
 // ---------------------------------------------------------------- many routes
 
-function simulate({ chapter, upgrades, companion, policy, accuracy, seed, from, to }) {
-  const meta = makeMeta({ upgrades, companion });
+function simulate({ chapter, upgrades, party, carrier, policy, accuracy, seed, from, to }) {
+  const meta = makeMeta({ upgrades, party, carrier, chapter });
   const results = [];
   for (let i = from; i < to; i++) {
     const bot = createBot({ policy, accuracy, rng: createRng(hashSeed(`${seed}/bot/${i}`)) });
@@ -170,7 +179,7 @@ function simulate({ chapter, upgrades, companion, policy, accuracy, seed, from, 
 }
 
 const DEFAULTS = {
-  chapter: 1, upgrades: 'none', companion: undefined, policy: 'family', accuracy: 0.75, runs: 500, seed: 'sim',
+  chapter: 1, upgrades: 'none', party: undefined, carrier: 'possum', policy: 'family', accuracy: 0.75, runs: 500, seed: 'sim',
 };
 
 // Hands the jobs to a pool of threads and returns their results in the same order.
@@ -231,7 +240,7 @@ function toughnessBeaten({ family, chapter, accuracy, seed }) {
       const battle = createBattle({
         hero: { ...hero, hp },
         stamps,
-        companion: 'snail',
+        party: ['snail'],
         enemies: ids.map((id) => makeEnemy(id, STRETCH.day, chapter, mods)),
         rng,
         isBoss: ids[0] === bosses[0],
@@ -321,9 +330,9 @@ async function reportTargets({ runs, seed, accuracy, policy }) {
   });
 }
 
-async function reportFamilies({ chapter, upgrades, runs, seed, accuracy, companion }) {
+async function reportFamilies({ chapter, upgrades, runs, seed, accuracy, party, carrier }) {
   const ids = Object.keys(FAMILIES);
-  const all = await simulateAll(ids.map((policy) => ({ chapter, upgrades, runs, seed, accuracy, companion, policy })));
+  const all = await simulateAll(ids.map((policy) => ({ chapter, upgrades, runs, seed, accuracy, party, carrier, policy })));
   const [none, ...beaten] = await runJobs([null, ...ids].map((family) => (
     { task: 'toughness', family, chapter, accuracy, seed })));
   const rows = ids.map((id, i) => ({
@@ -342,15 +351,61 @@ async function reportFamilies({ chapter, upgrades, runs, seed, accuracy, compani
   console.log(`\nStrongest against weakest: x${(rows[0].beaten / rows.at(-1).beaten).toFixed(2)} (target: 1.6 at most)`);
 }
 
+// One enemy against a typical hero of that day, many times over: how much health it costs and how often it wins.
+function duel({ id, day, accuracy, seed, tries = 400 }) {
+  const { role, chapter } = ENEMIES[id];
+  const rng = createRng(hashSeed(`${seed}/duel/${id}`));
+  const bot = createBot({ accuracy, rng });
+  const loadout = makeMeta({ upgrades: chapter === 1 ? 'none' : 'half', chapter });
+  let cost = 0;
+  let lost = 0;
+  let rounds = 0;
+  for (let i = 0; i < tries; i++) {
+    const stamps = rng.shuffle(STAMPS.filter((s) => s.rarity !== 'golden')).slice(0, 2 + Math.floor(day / 3)).map((s) => ({ id: s.id, rank: rng.chance(0.35) ? 2 : 1 }));
+    const hero = computeHeroStats({ level: 1 + Math.floor(day / 2.8), upgrades: loadout.upgrades, gear: loadout.gear, stamps });
+    const battle = createBattle({
+      hero: { ...hero, hp: hero.maxHp }, stamps, party: loadout.party.filter(Boolean), rng, isBoss: role === 'boss',
+      enemies: [makeEnemy(id, day, chapter, role === 'common' ? { hp: 1.5, atk: 1.2 } : {})],
+    });
+    bot.fight(battle);
+    cost += 1 - battle.state.hero.hp / hero.maxHp;
+    lost += battle.state.result === 'lose' ? 1 : 0;
+    rounds += battle.state.round;
+  }
+  return { id, role, chapter, day, cost: cost / tries, lost: lost / tries, rounds: rounds / tries };
+}
+
+async function reportEnemies({ accuracy, seed }) {
+  const day = { common: 12, elite: 17, boss: 25 };
+  const rows = await runJobs(Object.values(ENEMIES).map(({ id, role }) => ({ task: 'duel', id, day: day[role], accuracy, seed })));
+  console.log('Enemy          Ch  Kind    Health it costs  Wins  Rounds');
+  for (const r of rows.sort((a, b) => a.role.localeCompare(b.role) || a.chapter - b.chapter || b.cost - a.cost)) {
+    console.log(cell(r.id, 15) + cell(r.chapter, 4) + cell(r.role, 8) + cell(pct(r.cost), 17) + cell(pct(r.lost), 6) + r.rounds.toFixed(1));
+  }
+}
+
+async function reportCast({ chapter, runs, seed, accuracy, upgrades }) {
+  const friends = Object.keys(COMPANIONS);
+  const setups = [
+    ...Object.keys(CARRIERS).map((carrier) => ({ name: carrier, carrier })),
+    ...friends.map((id) => ({ name: `snail + ${id}`, party: id === 'snail' ? ['snail'] : ['snail', id] })),
+    { name: 'nobody', party: [] },
+  ];
+  const all = await simulateAll(setups.map((s) => ({ ...s, chapter, runs, seed, accuracy, upgrades })));
+  console.log(`${CHAPTER_BY_ID[chapter].name}, upgrades ${upgrades}, ${runs} routes each\n`);
+  setups.forEach(({ name }, i) => console.log(cell(name, 20) + pct(all[i].filter((r) => r.won).length / runs)));
+}
+
 async function main() {
   const text = { type: 'string' };
   const { values } = parseArgs({
     options: {
-      chapter: text, upgrades: text, accuracy: text, policy: text, runs: text, seed: text, companion: text,
-      families: { type: 'boolean' },
+      chapter: text, upgrades: text, accuracy: text, policy: text, runs: text, seed: text, party: text, carrier: text,
+      families: { type: 'boolean' }, enemies: { type: 'boolean' }, cast: { type: 'boolean' },
     },
   });
   const setup = { ...DEFAULTS, ...values };
+  if (setup.party) setup.party = setup.party === 'none' ? [] : setup.party.split(',');
   for (const key of ['chapter', 'accuracy', 'runs']) setup[key] = Number(setup[key]);
   if (!CHAPTER_BY_ID[setup.chapter] || !LOADOUTS[setup.upgrades] || !(setup.runs > 0)
     || !(STAMP_SCORES[setup.policy] || FAMILIES[setup.policy])) {
@@ -361,13 +416,15 @@ async function main() {
 
   const started = performance.now();
   if (values.families) await reportFamilies(setup);
+  else if (values.enemies) await reportEnemies(setup);
+  else if (values.cast) await reportCast(setup);
   else if (values.chapter || values.upgrades) report(setup, (await simulateAll([setup]))[0]);
   else await reportTargets(setup);
   console.log(`\n${((performance.now() - started) / 1000).toFixed(1)} s`);
 }
 
 if (!isMainThread && workerData === 'sim') {
-  const tasks = { routes: simulate, toughness: toughnessBeaten };
+  const tasks = { routes: simulate, toughness: toughnessBeaten, duel };
   parentPort.on('message', (job) => parentPort.postMessage(tasks[job.task](job)));
 } else if (process.argv[1] === fileURLToPath(import.meta.url)) {
   await main();

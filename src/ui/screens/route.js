@@ -5,7 +5,7 @@ import { previewRoute, heroStats, nextBoss } from '../../core/run.js';
 import { CHAPTER_BY_ID } from '../../data/chapters.js';
 import { TRAINING } from '../../data/training.js';
 import {
-  glyph, pic, postmark, stampEl, rubberStamp, tagButton, plainButton, typeOut, wordNotes,
+  glyph, pic, postmark, stampEl, rubberStamp, tagButton, plainButton, typeOut, wordNotes, coins,
 } from './parts.js';
 import { createFightPanel } from './fight.js';
 
@@ -104,7 +104,7 @@ export function createRouteView(app) {
     return h('li', { class: 'log__line' },
       h('span', { class: 'log__day num' }, day),
       icon && pic(icon, 'log__icon'),
-      h('span', { class: 'log__text' }, text));
+      h('span', { class: 'log__text' }, app.forCarrier(text)));
   }
 
   const view = {
@@ -117,7 +117,7 @@ export function createRouteView(app) {
       setDay(day);
     },
 
-    // One notch forward on the strip while the possum walks.
+    // One notch forward on the strip while the carrier walks.
     async stepTo(day, ms) {
       const step = track.children[1]?.offsetLeft - track.children[0]?.offsetLeft || 0;
       setDay(day);
@@ -155,9 +155,9 @@ export function createRouteView(app) {
         log.append(line);
         log.scrollTop = log.scrollHeight;
         if (typed) {
-          app.say(entry.text);
+          app.say(line.lastChild.textContent);
           app.sound('ui');
-          await typeOut(line.lastChild, entry.text);
+          await typeOut(line.lastChild, line.lastChild.textContent);
         }
       }
       return logged - before;
@@ -198,7 +198,7 @@ export function createRouteView(app) {
       const { event } = run;
       const shop = event.options.some((option) => option.stampId);
       const buttons = event.options.map((option, i) => tagButton({
-        index: i + 1, label: option.label, detail: option.detail, disabled: option.disabled, stampId: option.stampId,
+        index: i + 1, label: option.label, detail: app.forCarrier(option.detail), disabled: option.disabled, stampId: option.stampId,
         onclick: () => choose(option.id),
       }));
       view.layOnDesk(h('article', { class: 'postcard', 'aria-label': event.title },
@@ -208,8 +208,9 @@ export function createRouteView(app) {
             h('span', { class: 'st__cut' }, h('span', { class: 'perf postcard__paper' }, pic(event.img))),
             postmark({ top: chapter.name.toUpperCase(), mid: run.day, bottom: 'POSSUM POST', className: 'postcard__mark' }))),
         h('p', { class: 'postcard__text' }, event.text),
+        event.options.some((option) => /\d+ coins/.test(option.label)) && h('p', { class: 'postcard__purse' }, 'You have', coins(run.coins)),
         h('div', { class: `postcard__options ${shop ? 'postcard__options--shop' : ''}` }, buttons),
-        !shop && wordNotes(event.options.map((option) => option.detail).join(' '))));
+        !shop && wordNotes(event.options.map((option) => option.detail).join(' '), run.carrier)));
       app.say(`${event.title}. ${event.text}`);
       return buttons;
     },
@@ -222,10 +223,10 @@ export function createRouteView(app) {
         h('div', { class: 'postcard__outcome' },
           h('div', {},
             h('h2', {}, outcome.title),
-            h('p', { class: 'postcard__text' }, outcome.text)),
+            h('p', { class: 'postcard__text' }, app.forCarrier(outcome.text))),
           postmark({ top: mark.top, mid: mark.word, bottom: mark.bottom, className: `thump tone-${mark.tone}` })),
         go);
-      app.say(`${outcome.title}. ${outcome.text}`);
+      app.say(`${outcome.title}. ${app.forCarrier(outcome.text)}`);
       return go;
     },
 
@@ -237,10 +238,11 @@ export function createRouteView(app) {
         h('span', { class: 'envelope__seal' }, pic(option.icon)),
         h('span', { class: 'envelope__text' },
           h('span', { class: 'envelope__label' }, option.label),
-          h('span', { class: 'envelope__detail' }, option.detail))));
+          h('span', { class: 'envelope__detail' }, app.forCarrier(option.detail)))));
       view.layOnDesk(h('article', { class: 'forkcard', 'aria-label': 'Fork in the road' },
         h('h2', {}, fork.text),
-        h('div', { class: 'forkcard__pair' }, buttons)));
+        h('div', { class: 'forkcard__pair' }, buttons),
+        wordNotes(fork.options.map((option) => option.detail).join(' '), run.carrier)));
       app.say(`${fork.text} Pick an envelope.`);
       return buttons;
     },

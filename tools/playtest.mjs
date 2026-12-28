@@ -1,6 +1,6 @@
-// Plays real routes by clicking real buttons. node tools/playtest.mjs [url] [seconds] [shotPrefix] [WxH] [chapter]
+// Plays real routes by clicking real buttons. node tools/playtest.mjs [url] [seconds] [shotPrefix] [WxH] [win|lose] [carrier,friend,friend] [chapter]
 import puppeteer from 'puppeteer-core';
-const [url = 'http://localhost:5173/', secs = 45, shots = '', size = '390x780', jump = ''] = process.argv.slice(2); // jump: win | lose starts just before the boss
+const [url = 'http://localhost:5173/', secs = 45, shots = '', size = '390x780', jump = '', cast = '', chapter = '1'] = process.argv.slice(2); // jump: win | lose starts just before the boss
 const [width, height] = size.split('x').map(Number);
 const b = await puppeteer.launch({ executablePath: '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', headless: 'new' });
 const p = await b.newPage(); await p.setViewport({ width, height, deviceScaleFactor: 1.5 });
@@ -8,9 +8,14 @@ const errors = new Set(), seen = {}, runs = []; let stuck = 0, last = '', lastT 
 p.on('pageerror', (e) => errors.add('PAGE ' + e.message.slice(0, 200)));
 p.on('console', (m) => m.type() === 'error' && errors.add('CONSOLE ' + m.text().slice(0, 200)));
 await p.goto(url, { waitUntil: 'load' }); await new Promise((r) => setTimeout(r, 500));
-await p.evaluate(() => { const { app } = window.__pp; app.setSpeed(4); app.skipTraining(); }); await new Promise((r) => setTimeout(r, 400)); const tips = new Set();
+await p.evaluate((names, ch) => {
+  const { app } = window.__pp, [carrier, ...friends] = names.split(','); app.setSpeed(4);
+  for (let i = 1; i < ch; i++) app.meta.cleared[i] = true; app.lastChapter = ch;
+  if (carrier) { app.meta.carrier = carrier; app.meta.party = [friends[0] ?? null, friends[1] ?? null]; Object.assign(app.meta.unlocked, { places: 2, carriers: ['possum', carrier], companions: ['snail', ...friends] }); }
+  app.skipTraining();
+}, cast, Number(chapter)); await new Promise((r) => setTimeout(r, 400)); const tips = new Set();
 if (jump) await p.evaluate((how) => {
-  const { app } = window.__pp; app.beginRoute(1); const r = app.run;
+  const { app } = window.__pp; app.beginRoute(app.lastChapter); const r = app.run;
   r.day = 24; r.phase = 'travel'; r.event = r.fork = r.draft = r.encounter = null; r.mods.atkPct = how === 'win' ? 12 : -0.5; r.mods.hpPct = how === 'win' ? 8 : 0;
   r.hp = how === 'win' ? 900 : 20; app.step();
 }, jump);
@@ -35,9 +40,9 @@ while (Date.now() < end) {
     const { app } = window.__pp, top = app.layers.at(-1)?.box, root = top ?? document.querySelector('.column__screen > :last-child');
     if (app.guide.active) return;
     const vis = [...root.querySelectorAll('button:not([disabled])')].filter((x) => x.offsetParent && !x.closest('[inert]'));
-    const bad = /pause|menu|settings|back|1x|2x|4x|speed|stamps|abandon|sorting|locker|album|route|boss|reroll|sound|companion|enemies|skip|leave|foe/i;
+    const bad = /pause|menu|settings|back|1x|2x|4x|speed|stamps|abandon|sorting|locker|party|goals|album|route|boss|reroll|sound|companion|enemies|skip|leave|foe/i;
     const t = (x) => (x.getAttribute('aria-label') || '') + ' ' + x.textContent;
-    if (app.battle && !top) { const heavy = app.battle.state.enemies.some((e) => e.alive && e.intent === 'heavy'); const d = vis.find((x) => /play dead|lie down/i.test(t(x))); if (heavy && d) d.click(); return; }
+    if (app.battle && !top) { const heavy = app.battle.state.enemies.some((e) => e.alive && e.intent === 'heavy'); const d = vis.find((x) => x.matches('.dead')); if (heavy && d) d.click(); return; }
     const good = vis.filter((x) => !bad.test(t(x)));
     const main = root.querySelector('.rubber:not([disabled])');
     const pick = (top || app.run?.phase === 'travel' || !app.route) && main?.offsetParent ? main : good[Math.floor(Math.random() * good.length)] ?? main ?? vis.at(-1);

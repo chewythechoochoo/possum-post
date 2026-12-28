@@ -1,4 +1,4 @@
-// Everything the possum carries on this route: stamps with their text, set progress, and final stats.
+// Everything you carry on this route: stamps with their text, set progress, and final stats.
 
 import { h } from '../dom.js';
 import { heroStats } from '../../core/run.js';
@@ -25,14 +25,14 @@ export function stampSheetPage(app) {
 
   const sets = Object.values(FAMILIES).filter((f) => counts[f.id] > 0).map((family) => {
     const count = counts[family.id];
-    const bonus = (at, text) => h('p', { class: `set__bonus ${count >= at ? 'set__bonus--on' : ''}`, 'aria-label': `With ${at} different ones: ${text}` }, h('b', { class: 'num' }, at), text);
+    const bonus = (at, text) => h('p', { class: `set__bonus ${count >= at ? 'set__bonus--on' : ''}`, 'aria-label': `With ${at} different ones: ${app.forCarrier(text)}` }, h('b', { class: 'num' }, at), app.forCarrier(text));
     return h('section', { class: 'set', style: { '--fam': family.color } },
       h('header', { class: 'set__head' }, h('h3', {}, family.label), h('span', { class: 'num' }, `${Math.min(count, 4)}/4`), setPips(count)),
       h('div', { class: 'set__bonuses' }, bonus(2, family.two), bonus(4, family.four)),
       h('ul', { class: 'set__stamps' }, run.stamps.filter((s) => STAMP_BY_ID[s.id].family === family.id).map((s) => h('li', {},
         stampEl(s.id, s.rank, { size: 'small' }),
         h('div', {}, h('p', {}, h('b', {}, STAMP_BY_ID[s.id].name), h('span', { class: 'set__rank' }, `Rank ${s.rank}`)),
-          h('p', {}, STAMP_BY_ID[s.id].desc(s.rank)))))));
+          h('p', {}, app.forCarrier(STAMP_BY_ID[s.id].desc(s.rank))))))));
   });
 
   return {

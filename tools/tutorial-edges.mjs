@@ -1,5 +1,7 @@
-// Awkward ways through the practice walk, each in its own fresh save. node tools/tutorial-edges.mjs <url>
+// Awkward ways through the practice walk, and what old saves and new faces need, each in its own fresh save. node tools/tutorial-edges.mjs <url>
 import puppeteer from 'puppeteer-core';
+import { defaultMeta } from '../src/core/meta.js';
+import { newRun, travel } from '../src/core/run.js';
 const [url, only = ''] = process.argv.slice(2); // only: run just the cases whose name contains this
 const b = await puppeteer.launch({ executablePath: '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', headless: 'new' });
 const pause = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -14,6 +16,8 @@ const follow = async (p, test, ms = 45000) => { const end = Date.now() + ms; whi
     const top = app.layers.at(-1)?.box ?? document.querySelector('.column__screen > :last-child');
     (top.querySelector('.offer') ? (top.querySelector('.offer--up') ? top.querySelector('.draft__pick:not(:disabled)') : top.querySelector('.offer')) : top.querySelector('.desk--busy .slip--main, .desk--busy .tag') ?? top.querySelector('.rubber:not(:disabled)'))?.click(); }, s.text);
   await pause(150); } return { ...(await state(p)), timedOut: true }; };
+// Reloads with this meta and run in storage.
+const load = async (p, meta, run) => { await p.evaluate((m, r) => { localStorage.setItem('possum-post/meta', m); if (r) localStorage.setItem('possum-post/run', r); }, JSON.stringify(meta), run && JSON.stringify(run)); await p.reload(); await pause(900); };
 const start = async (p) => { await press(p, '.routecard .rubber'); await p.evaluate(() => window.__pp.app.setSpeed(4)); };
 
 const cases = {
@@ -49,7 +53,7 @@ const cases = {
     ok(done.card === 'Unfinished route' && await p.evaluate(() => window.__pp.app.run.coins === 77), done);
   },
   async 'practice from the pause menu of a real fight'(p, ok) {
-    await p.evaluate(() => { const { app } = window.__pp; app.skipTraining(); app.setSpeed(4); app.beginRoute(1); }); await pause(400); await p.evaluate(() => { window.__pp.app.onward(); });
+    await p.evaluate(() => { const { app } = window.__pp; app.skipTraining(); app.setSpeed(4); app.meta.seenTutorial.road = true; app.beginRoute(1); }); await pause(400); await p.evaluate(() => { window.__pp.app.onward(); });
     const f = await until(p, (x) => x.battle); ok(!f.timedOut, f); await pause(1200);
     await p.evaluate(() => { const { app } = window.__pp; app.openPause(); app.openPage('howto'); }); await pause(400); await press(p, '.howto .slip--main');
     const t = await until(p, (x) => x.training && x.text); ok(t.day === 1 && !t.battle && t.layers === 0, t);
@@ -70,6 +74,27 @@ const cases = {
     const e = await follow(p, (x) => /Spend them/.test(x.text ?? '')); ok(!e.timedOut && e.coins === 260 && e.runs === 2, e);
   },
   async 'erase starts over'(p, ok) { await press(p, '.routecard__skip'); await pause(300); await p.evaluate(() => window.__pp.app.eraseAll()); await pause(500); ok((await state(p)).card === 'Your first day', 'first day again'); },
+  async 'a save and a route from before the party'(p, ok) {
+    const { carrier, party, unlocked, goals, ...old } = defaultMeta(); Object.assign(old, { companion: 'mole', companions: ['snail', 'mole'], coins: 86, cleared: { 1: true }, seenTutorial: { training: true, heavy: true, friend: true } });
+    const { carrier: c, party: q, locked, firstBoss, ...run } = newRun({ chapterId: 1, meta: defaultMeta(), seed: 4 }); await load(p, old, { ...run, companion: 'mole' });
+    const news = await p.evaluate(() => [...document.querySelectorAll('.notice--news li')].map((x) => x.textContent)); ok(news.length === 2 && /Pins/.test(news[1]), news);
+    await press(p, '.notice--news .rubber'); await pause(700); ok((await state(p)).card === 'Unfinished route' && await p.evaluate(() => document.querySelectorAll('.home__friend').length === 1 && document.querySelector('.hole--party .newflag') !== null), 'home shows Digsby and marks Party');
+    await p.evaluate(() => window.__pp.app.setSpeed(4)); await press(p, '.routecard .rubber'); await until(p, (x) => /route/.test(x.screen)); await pause(400); const f = await follow(p, (x) => x.battle); ok(!f.timedOut && f.day > 1, f);
+    ok(await p.evaluate(() => window.__pp.app.run.party.join() === 'mole' && window.__pp.app.battle.state.party.length === 1), 'Digsby is in the fight');
+    const d = await follow(p, (x) => x.day > f.day || /results/.test(x.screen)); ok(!d.timedOut, d); await p.reload(); await pause(700); ok(await p.evaluate(() => !document.querySelector('.notice--news')), 'the news comes once');
+  },
+  async 'choosing who comes along'(p, ok) {
+    const meta = defaultMeta(); Object.assign(meta.seenTutorial, { training: true, place: true, carrier: true, goals: true }); Object.assign(meta.unlocked, { places: 2, companions: ['snail', 'hedgehog', 'frog'], carriers: ['possum', 'pigeon'] }); await load(p, meta);
+    const tap = async (name) => { await p.evaluate((n) => [...document.querySelectorAll('.pick')].find((x) => x.querySelector('b').textContent.includes(n)).click(), name); return p.evaluate(() => { const { carrier, party } = window.__pp.app.meta; return [carrier, ...party].join(' '); }); };
+    await press(p, '.hole--party'); await pause(400); const seen = []; for (const name of ['Pins', 'Poppy', 'Poppy', 'Pins', 'Coolidge']) seen.push(await tap(name));
+    ok(seen.join() === 'possum snail hedgehog,possum hedgehog frog,possum hedgehog ,possum  ,pigeon  ', seen); ok(await p.evaluate(() => document.querySelectorAll('.home__friend').length === 0 && /pigeon/.test(document.querySelector('.home__carrier').src)), 'the floor follows');
+  },
+  async 'a new button and the first sting get a tip'(p, ok) {
+    const meta = { ...defaultMeta(), carrier: 'pigeon' }; meta.unlocked.carriers.push('pigeon'); meta.cleared = { 1: true }; Object.assign(meta.seenTutorial, { training: true, heavy: true, place: true, carrier: true, friend: true, goals: true });
+    const run = newRun({ chapterId: 2, meta, seed: 4 }); run.route[1] = { day: 2, kind: 'fight', enemies: ['nettle'] }; travel(run); await load(p, meta, run); await press(p, '.notice--news .rubber'); await pause(500);
+    await p.evaluate(() => window.__pp.app.setSpeed(4)); await press(p, '.routecard .rubber'); const t = await until(p, (x) => /different button: Fly Up/.test(x.text ?? '')); ok(!t.timedOut, t);
+    await p.evaluate(() => window.__pp.app.guide.press()); const s = await until(p, (x) => /That is a sting/.test(x.text ?? '')); ok(!s.timedOut, s); ok(!/play dead/i.test(await p.evaluate(() => document.querySelector('.column').innerText)), 'nothing says Play Dead');
+  },
   async 'pause menu in practice'(p, ok) {
     await start(p); await follow(p, (x) => x.day === 2 && !x.battle && !x.text && x.layers === 0 && x.level === 2); await p.evaluate(() => { window.__pp.app.openPause(); }); await pause(400);
     const labels = await p.evaluate(() => [...document.querySelectorAll('.notice--pause button')].map((x) => x.textContent)); ok(labels.includes('Skip the practice walk') && !labels.includes('Give up this route'), labels);

@@ -2,15 +2,17 @@
 
 import { h, fill, animate, wait } from './dom.js';
 import { createStage } from './stage.js';
-import { preload, HERO_POSES } from '../data/assets.js';
+import { preload } from '../data/assets.js';
+import { CARRIERS, CARRIER_POSES, forCarrier } from '../data/carriers.js';
 import { CHAPTER_BY_ID, CHAPTERS } from '../data/chapters.js';
+import { COMPANIONS } from '../data/companions.js';
 import { STAMPS } from '../data/stamps.js';
 import {
   newRun, newTrainingRun, heroStats, travel, chooseEvent, chooseFork, startBattle, finishBattle,
   pickStamp, rerollDraft, skipDraft, abandonRun, sceneOf,
 } from '../core/run.js';
 import {
-  defaultMeta, loadMeta, saveMeta, loadRun, saveRun, clearRun, applyRunResult, applyTraining, isChapterOpen,
+  defaultMeta, loadMeta, saveMeta, loadRun, saveRun, clearRun, applyRunResult, applyTraining, grantGoals, isChapterOpen,
 } from '../core/meta.js';
 import { glyph, coins } from './screens/parts.js';
 import { createHomeView } from './screens/home.js';
@@ -20,6 +22,8 @@ import { createResultsView } from './screens/results.js';
 import { SPEEDS } from './screens/fight.js';
 import { sortingPage } from './screens/sorting.js';
 import { lockerPage } from './screens/locker.js';
+import { partyPage } from './screens/party.js';
+import { goalsPage } from './screens/goals.js';
 import { albumPage } from './screens/album.js';
 import { settingsPage } from './screens/settings.js';
 import { stampSheetPage } from './screens/stampsheet.js';
@@ -27,15 +31,22 @@ import { howToPage } from './screens/howto.js';
 import { createGuide } from './guide.js';
 import { createTutor } from './tutor.js';
 import {
-  pauseNotice, abandonNotice, routeNotice, foesNotice, gearNotice,
+  pauseNotice, abandonNotice, routeNotice, foesNotice, gearNotice, newsNotice,
 } from './screens/notices.js';
 
-const PAGES = { sorting: sortingPage, locker: lockerPage, album: albumPage, settings: settingsPage, stamps: stampSheetPage, howto: howToPage };
+const PAGES = {
+  sorting: sortingPage, locker: lockerPage, party: partyPage, album: albumPage, goals: goalsPage,
+  settings: settingsPage, stamps: stampSheetPage, howto: howToPage,
+};
+// The page that shows what was unlocked.
+const PAGE_OF = { place: 'party', companion: 'party', carrier: 'party', stamp: 'goals', coins: 'goals' };
 const WALK_MS = { 1: 760, 2: 560, 4: 400 };
 // The red mark is up for about 1.65 s at normal speed. Faster fights hold there, so there is always time to react.
 const HOLD_MS = { 1: 0, 2: 450, 4: 900 };
 // The same, for a player who has just come back from a notice.
 const BACK_MS = 1200;
+
+const posesOf = (carrier) => CARRIER_POSES.map((pose) => `${CARRIERS[carrier].img}_${pose}`);
 
 export class App {
   constructor(root, { storage, audio }) {
@@ -51,6 +62,7 @@ export class App {
     this.layers = [];
     this.keys = {};
     this.busy = false;
+    this.news = []; // unlocked at start, not shown yet
     this.lastChapter = CHAPTERS.filter((c) => !c.endless && isChapterOpen(this.meta, c.id)).at(-1).id;
 
     this.live = h('div', { class: 'live', 'aria-live': 'polite' });
@@ -76,7 +88,11 @@ export class App {
   }
 
   start() {
-    preload(['bg_office', 'logo', 'ic_coin', ...HERO_POSES.map((p) => `hero_${p}`)]);
+    preload(['bg_office', 'logo', 'ic_coin', ...this.friendsOf(this.meta), ...posesOf(this.meta.carrier)]);
+    // Older saves have often met goals already that are new to the game.
+    this.news = grantGoals(this.meta);
+    this.addFresh(this.news);
+    this.saveMeta();
     if (this.run?.phase === 'ended') this.finish();
     else this.showHome();
   }
@@ -92,6 +108,43 @@ export class App {
     saveMeta(this.storage, this.meta);
   }
 
+  // Who carries the mail: on this route, or on the next one. Texts are written for the possum.
+  get carrier() {
+    return this.route ? this.run.carrier : this.meta.carrier;
+  }
+
+  forCarrier(text) {
+    return forCarrier(text, this.carrier);
+  }
+
+  friendsOf({ party }) {
+    return party.filter(Boolean).map((id) => COMPANIONS[id].img);
+  }
+
+  // Marks what was just unlocked as new, until the page that shows it has been opened.
+  addFresh(unlocks) {
+    const { seenTutorial } = this.meta;
+    const fresh = { party: [], goals: [], ...seenTutorial.fresh };
+    for (const { kind, id, name } of unlocks) if (PAGE_OF[kind]) fresh[PAGE_OF[kind]].push(`${kind}:${id ?? name}`);
+    seenTutorial.fresh = fresh;
+  }
+
+  hasFresh(page) {
+    return Boolean(this.meta.seenTutorial.fresh?.[page].length);
+  }
+
+  // What is new on `page`. It is only new once.
+  takeFresh(page) {
+    const { fresh } = this.meta.seenTutorial;
+    const found = fresh?.[page] ?? [];
+    if (found.length) {
+      fresh[page] = [];
+      this.saveMeta();
+      this.home?.refresh();
+    }
+    return found;
+  }
+
   sound(name) {
     this.audio.play(name);
   }
@@ -104,12 +157,17 @@ export class App {
     return this.meta.settings.reducedMotion || this.calmQuery.matches;
   }
 
+  // The practice walk teaches the button, so nobody else presses it there.
+  get autoPlayDead() {
+    return this.meta.settings.autoPlayDead && !this.run?.training;
+  }
+
   applySettings() {
     const { settings } = this.meta;
     document.documentElement.classList.toggle('calm', this.calm);
     this.audio.setSound(settings.sound);
     this.audio.setMusic(settings.music);
-    this.battle?.setAutoPlayDead(settings.autoPlayDead);
+    this.battle?.setAutoPlayDead(this.autoPlayDead);
   }
 
   setSetting(key, value) {
@@ -128,6 +186,7 @@ export class App {
     clearRun(this.storage);
     this.run = null;
     this.meta = defaultMeta();
+    this.news = [];
     this.saveMeta();
     this.applySettings();
     this.lastChapter = CHAPTERS[0].id;
@@ -277,12 +336,14 @@ export class App {
 
   // ---------------------------------------------------------------- home and routes
 
-  showHome() {
+  async showHome() {
     this.leaveStage();
-    this.home = createHomeView(this);
+    const home = createHomeView(this);
+    this.home = home;
     this.audio.music('home');
-    this.showScreen(this.home.el, { main: this.home.main });
-    this.tutor.home();
+    this.showScreen(home.el, { main: home.main });
+    if (this.news.length) await this.openNotice(newsNotice, this.news.splice(0));
+    if (this.home === home) this.tutor.home();
   }
 
   leaveStage() {
@@ -296,6 +357,10 @@ export class App {
   }
 
   leaveRoute() {
+    if (this.run.phase === 'ended') { // lost a moment ago, and the receipt is on its way
+      this.finish();
+      return;
+    }
     this.save();
     if (this.run.training) this.run = loadRun(this.storage);
     this.showHome();
@@ -332,7 +397,7 @@ export class App {
     const { run } = this;
     const chapter = CHAPTER_BY_ID[run.chapterId];
     // What is needed first loads first, for slow connections.
-    preload([chapter.bg])
+    preload([chapter.bg, ...posesOf(run.carrier), ...this.friendsOf(run)])
       .then(() => preload([...chapter.commons, ...chapter.elites, ...chapter.bosses].map((id) => `en_${id}`)))
       .then(() => preload(STAMPS.map((s) => `st_${s.id}`)));
     this.home = null;
@@ -352,7 +417,7 @@ export class App {
   // Night Shift changes scenery every lap, so this is called again as days go by.
   setScene() {
     const { bg, night } = sceneOf(this.run);
-    if (this.scene !== bg) this.stage.setScene({ bg, night, companion: this.run.companion });
+    if (this.scene !== bg) this.stage.setScene({ bg, night, party: this.run.party, carrier: this.run.carrier });
     this.scene = bg;
   }
 
@@ -442,8 +507,9 @@ export class App {
     if (outcome.good !== null) stage.setPose(outcome.good ? 'cheer' : 'hurt');
     this.sound('stamp');
     let read = false;
+    const shown = performance.now();
     const button = route.showOutcome(outcome, async () => {
-      if (read) return;
+      if (read || performance.now() - shown < 400) return; // the second half of a double tap
       read = true;
       this.keys = {};
       stage.setPose('idle');
@@ -487,7 +553,7 @@ export class App {
   async fight() {
     const { run, route, stage } = this;
     const { settings } = this.meta;
-    const battle = startBattle(run, { autoPlayDead: settings.autoPlayDead });
+    const battle = startBattle(run, { autoPlayDead: this.autoPlayDead });
     const token = {};
     this.fightToken = token;
     this.battle = battle;
@@ -509,6 +575,7 @@ export class App {
       back: () => this.openPause(),
     };
     await wait(450 / speed);
+    this.stepAway(); // the phone may have been turned or put away on the way here
     await this.whileOpen();
     if (this.fightToken === token) await this.tutor.fightStart(battle);
 
@@ -520,6 +587,7 @@ export class App {
       panel.sync();
       route.setHealth(hero.hp, hero.maxHp, hero.shield);
     };
+    while (this.fightToken === token && this.presses.length) await show(this.presses.shift()); // pressed before round 1
     while (this.fightToken === token && !battle.state.over) {
       const events = battle.next();
       const heavy = events.some((e) => e.t === 'telegraph');
@@ -544,8 +612,7 @@ export class App {
   }
 
   async holdForHeavy(ms = HOLD_MS[this.meta.settings.speed]) {
-    const { autoPlayDead } = this.meta.settings;
-    if (autoPlayDead || !this.battle?.canPlayDead()) return;
+    if (this.autoPlayDead || !this.battle?.canPlayDead()) return;
     await Promise.race([wait(ms), new Promise((resolve) => { this.onPress = resolve; })]);
     this.onPress = null;
   }
@@ -602,6 +669,7 @@ export class App {
       this.run = loadRun(this.storage);
     } else {
       result = applyRunResult(this.meta, run);
+      this.addFresh(result.unlocks);
       clearRun(this.storage);
       this.run = null;
     }

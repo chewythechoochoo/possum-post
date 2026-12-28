@@ -19,7 +19,7 @@ async function open() {
   const tap = async (sel) => { const at = await read(`(() => { const r = document.querySelector(${JSON.stringify(sel)})?.getBoundingClientRect(); return r && [r.x + r.width / 2, r.y + r.height / 2]; })()`); if (!at) throw new Error(`nothing to tap: ${sel}`); await p.touchscreen.tap(...at); };
   const away = async (ms) => { const other = await b.newPage(); await other.bringToFront(); await pause(ms); const hidden = await read('document.hidden'); await p.bringToFront(); await other.close(); return hidden; };
   // Starts the boss fight of Sunny Lane, once the screen has finished sliding in. seen: false brings the first-time bubbles back.
-  const boss = async (seen = true) => { await read(NEW_FIGHT.replace('SEEN', JSON.stringify(seen ? { heavy: true, boss: true, group: true, elite: true, taken: true, low: true, missed: true } : { boss: true }))); await pause(800); await tap('.route .rubber'); return until('Boolean(window.__pp.app.battle && document.querySelector(".dead"))'); };
+  const boss = async (seen = true) => { await read(NEW_FIGHT.replace('SEEN', JSON.stringify(seen ? { road: true, heavy: true, boss: true, group: true, elite: true, taken: true, low: true, missed: true } : { road: true, low: true, boss: true }))); await pause(800); await tap('.route .rubber'); return until('Boolean(window.__pp.app.battle && document.querySelector(".dead"))'); };
   return { b, p, errors, read, until, tap, away, boss };
 }
 const ROUND = 'window.__pp.app.battle?.state.round ?? null', NOTICE = 'Boolean(document.querySelector(".notice--pause"))';

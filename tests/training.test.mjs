@@ -107,6 +107,6 @@ describe('plain words', () => {
       if (/combo|counter|crit|burn|zip|letter|shield|special delivery|defence/i.test(text)) assert.ok(wordsIn(text).length, text);
     }
     assert.ok(WORDS.every((w) => w.word && w.text.endsWith('.')));
-    assert.equal(STAMP_BY_ID.doubleknock.desc(1), '+12% combo chance.');
+    assert.equal(STAMP_BY_ID.doubleknock.desc(1), '+16% combo chance.');
   });
 });

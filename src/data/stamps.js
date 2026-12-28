@@ -1,4 +1,4 @@
-// The 30 stamps, the six families and their set bonuses.
+// The 36 stamps, the six families and their set bonuses. Six stamps have an `unlock` goal and join the draft once it is met.
 //
 // Every stamp has `values` (rank 1 to 3), `desc(rank)` for the player and `mods(rank)` for the engine.
 // Both are built from the same value, so the text cannot drift from the rules.
@@ -9,6 +9,7 @@ export const STORM_EVERY = 3; // rounds
 export const COVERAGE_EVERY = 4; // rounds
 export const COVERAGE_DAMAGE = 0.25;
 export const GLASS_HP = -0.15;
+export const FINISH_BELOW = 0.35; // share of an enemy's health
 
 export const RARITIES = {
   standard: { id: 'standard', label: 'Standard', weight: 68 },
@@ -63,6 +64,13 @@ const EVERY_STAT = {
   startZip: 0,
   dmgReduction: 0,
   fooledSkip: 0,
+  letterChain: 0,
+  comboZip: 0,
+  finisher: 0,
+  thorns: 0,
+  burnHeal: 0,
+  trickLetters: 0,
+  friendDmg: 0, // gear only
 };
 
 const family = (id, label, color, two, four) => ({
@@ -75,12 +83,12 @@ const family = (id, label, color, two, four) => ({
 });
 
 const AIR_DMG = 0.5;
-const EXPRESS_COMBO = 0.1;
+const EXPRESS_COMBO = 0.15;
 const EXPRESS_ZIP = 50;
-const FRAGILE_CRIT = 0.08;
+const FRAGILE_CRIT = 0.1;
 const FRAGILE_DMG = 0.5;
-const INSURED_HP = 0.1;
-const INSURED_GUARD = 0.12;
+const INSURED_HP = 0.06;
+const INSURED_GUARD = 0.08;
 
 export const FAMILIES = {
   airmail: family(
@@ -115,7 +123,7 @@ export const FAMILIES = {
   ),
 };
 
-const stamp = (id, name, familyId, rarity, values, describe, toMods) => ({
+const stamp = (id, name, familyId, rarity, values, describe, toMods, unlock = null) => ({
   id,
   name,
   family: familyId,
@@ -123,6 +131,7 @@ const stamp = (id, name, familyId, rarity, values, describe, toMods) => ({
   values,
   desc: (rank) => describe(values[rank - 1]),
   mods: (rank) => toMods(values[rank - 1]),
+  unlock,
 });
 
 export const STAMPS = [
@@ -142,29 +151,37 @@ export const STAMPS = [
   stamp('mailstorm', 'Mail Storm', 'airmail', 'golden', [8, 10, 12],
     (n) => `Every ${STORM_EVERY}rd round, ${letters(n)} rain on random enemies.`,
     (n) => ({ stormLetters: n })),
+  stamp('chainletter', 'Chain Letter', 'airmail', 'priority', [0.2, 0.32, 0.44],
+    (v) => `Each letter has a ${pct(v)} chance to bring another one.`,
+    (v) => ({ letterChain: v }),
+    { kind: 'album', value: 24, text: 'Collect 24 different stamps' }),
 
   // Express
-  stamp('doubleknock', 'Double Knock', 'express', 'standard', [0.12, 0.2, 0.28],
+  stamp('doubleknock', 'Double Knock', 'express', 'standard', [0.16, 0.28, 0.4],
     (v) => `+${pct(v)} combo chance.`,
     (v) => ({ combo: v })),
-  stamp('rushhour', 'Rush Hour', 'express', 'standard', [0.25, 0.45, 0.65],
+  stamp('rushhour', 'Rush Hour', 'express', 'standard', [0.4, 0.75, 1.1],
     (v) => `Gain +${pct(v)} zip.`,
     (v) => ({ zipGain: v })),
-  stamp('seconddelivery', 'Second Delivery', 'express', 'priority', [0.35, 0.7, 1.05],
+  stamp('seconddelivery', 'Second Delivery', 'express', 'priority', [0.6, 1.2, 1.8],
     (v) => `Combo hits deal +${pct(v)} damage.`,
     (v) => ({ comboDmg: v })),
-  stamp('signature', 'Signature Required', 'express', 'priority', [0.5, 1, 1.5],
+  stamp('signature', 'Signature Required', 'express', 'priority', [0.7, 1.3, 1.9],
     (v) => `Special Delivery deals +${pct(v)} damage.`,
     (v) => ({ specialDmg: v })),
-  stamp('sameday', 'Same-Day Service', 'express', 'golden', [30, 40, 50],
+  stamp('sameday', 'Same-Day Service', 'express', 'golden', [35, 45, 55],
     (v) => `Special Delivery leaves your zip ${v}% full and is always followed by a combo hit.`,
     (v) => ({ zipRefund: v, specialCombo: 1 })),
+  stamp('tracked', 'Tracked Parcel', 'express', 'standard', [15, 25, 35],
+    (v) => `Each combo hit fills your zip by an extra ${v}%.`,
+    (v) => ({ comboZip: v }),
+    { kind: 'runs', value: 3, text: 'Finish 3 routes, won or lost' }),
 
   // Fragile
-  stamp('corners', 'Sharp Corners', 'fragile', 'standard', [0.08, 0.14, 0.2],
+  stamp('corners', 'Sharp Corners', 'fragile', 'standard', [0.12, 0.2, 0.28],
     (v) => `+${pct(v)} crit chance.`,
     (v) => ({ crit: v })),
-  stamp('roughly', 'Handle Roughly', 'fragile', 'standard', [0.3, 0.55, 0.8],
+  stamp('roughly', 'Handle Roughly', 'fragile', 'standard', [0.5, 0.9, 1.3],
     (v) => `+${pct(v)} crit damage.`,
     (v) => ({ critDmg: v })),
   stamp('glass', 'Glass Envelope', 'fragile', 'priority', [0.3, 0.5, 0.7],
@@ -173,27 +190,35 @@ export const STAMPS = [
   stamp('thissideup', 'This Side Up', 'fragile', 'priority', [1, 1.75, 2.5],
     (v) => `The first attack to land each fight always crits and deals +${pct(v)} damage.`,
     (v) => ({ firstHit: v })),
-  stamp('shatter', 'Shatterproof, Allegedly', 'fragile', 'golden', [0.4, 0.6, 0.8],
+  stamp('shatter', 'Shatterproof, Allegedly', 'fragile', 'golden', [0.5, 0.75, 1],
     (v) => `Crits strike again for ${pct(v)} of their damage.`,
     (v) => ({ critEcho: v })),
+  stamp('fingers', 'Mind Your Fingers', 'fragile', 'standard', [0.4, 0.7, 1],
+    (v) => `Your hits deal +${pct(v)} damage to enemies below ${pct(FINISH_BELOW)} health.`,
+    (v) => ({ finisher: v }),
+    { kind: 'kills', value: 25, text: 'Defeat 25 enemies in total' }),
 
   // Insured
-  stamp('bubblewrap', 'Bubble Wrap', 'insured', 'standard', [0.12, 0.2, 0.28],
+  stamp('bubblewrap', 'Bubble Wrap', 'insured', 'standard', [0.08, 0.13, 0.18],
     (v) => `Start each fight with a shield of ${pct(v)} max health.`,
     (v) => ({ startShield: v })),
-  stamp('soup', 'Soup Voucher', 'insured', 'standard', [0.02, 0.035, 0.05],
+  stamp('soup', 'Soup Voucher', 'insured', 'standard', [0.008, 0.013, 0.018],
     (v) => `Heal ${pct(v)} max health every round.`,
     (v) => ({ regen: v })),
   stamp('cardboard', 'Reinforced Cardboard', 'insured', 'standard',
-    [{ def: 5, hp: 0.08 }, { def: 9, hp: 0.14 }, { def: 13, hp: 0.2 }],
+    [{ def: 3, hp: 0.05 }, { def: 5, hp: 0.08 }, { def: 7, hp: 0.11 }],
     (v) => `+${v.def} defence and +${pct(v.hp)} max health.`,
     (v) => ({ def: v.def, hpPct: v.hp })),
-  stamp('moneyback', 'Money-Back Guarantee', 'insured', 'priority', [0.08, 0.13, 0.18],
+  stamp('moneyback', 'Money-Back Guarantee', 'insured', 'priority', [0.04, 0.065, 0.09],
     (v) => `Heal for ${pct(v)} of the damage your attacks deal. Letters and burn do not count.`,
     (v) => ({ lifesteal: v })),
-  stamp('coverage', 'Full Coverage', 'insured', 'golden', [0.15, 0.2, 0.25],
+  stamp('coverage', 'Full Coverage', 'insured', 'golden', [0.08, 0.12, 0.16],
     (v) => `Every ${COVERAGE_EVERY}th round, gain a shield of ${pct(v)} max health. While shielded, your hits deal +${pct(COVERAGE_DAMAGE)} damage.`,
     (v) => ({ coverShield: v, shieldedDmg: COVERAGE_DAMAGE })),
+  stamp('postagedue', 'Postage Due', 'insured', 'priority', [0.25, 0.45, 0.65],
+    (v) => `Enemies that hit you take ${pct(v)} of the damage back.`,
+    (v) => ({ thorns: v }),
+    { kind: 'elites', value: 8, text: 'Defeat 8 elites in total' }),
 
   // Hot Wax
   stamp('drippy', 'Drippy Seal', 'waxseal', 'standard', [1, 2, 3],
@@ -211,23 +236,31 @@ export const STAMPS = [
   stamp('royalseal', 'Royal Seal', 'waxseal', 'golden', [1.5, 2.25, 3],
     (v) => `Special Delivery makes all burn explode for ${pct(v)} of what it does in a round. The burn stays.`,
     (v) => ({ burnBlast: v })),
+  stamp('warmhands', 'Warm Hands', 'waxseal', 'standard', [0.01, 0.015, 0.02],
+    (v) => `Every round, heal ${pct(v)} max health for each burning enemy.`,
+    (v) => ({ burnHeal: v }),
+    { kind: 'album', value: 12, text: 'Collect 12 different stamps' }),
 
   // Dead Letter
-  stamp('stagefright', 'Stage Fright', 'deadletter', 'standard', [0.1, 0.16, 0.22],
+  stamp('stagefright', 'Stage Fright', 'deadletter', 'standard', [0.08, 0.13, 0.18],
     (v) => `Play Dead heals an extra ${pct(v)} max health.`,
     (v) => ({ playDeadHeal: v })),
-  stamp('returned', 'Return to Sender', 'deadletter', 'standard', [0.12, 0.2, 0.28],
+  stamp('returned', 'Return to Sender', 'deadletter', 'standard', [0.16, 0.28, 0.4],
     (v) => `+${pct(v)} counter chance.`,
     (v) => ({ counter: v })),
-  stamp('postmortem', 'Post-Mortem', 'deadletter', 'priority', [1, 1.7, 2.4],
+  stamp('postmortem', 'Post-Mortem', 'deadletter', 'priority', [1.3, 2.1, 2.9],
     (v) => `After you fool an enemy, your next attack deals +${pct(v)} damage.`,
     (v) => ({ postmortem: v })),
-  stamp('extrastiff', 'Extra Stiff', 'deadletter', 'priority', [3, 3, 2],
-    (every) => `Hold 1 more Play Dead use, and start each fight with 1 more. One comes back every ${every} rounds.`,
-    (every) => ({ maxCharges: 1, startCharges: 1, chargeEvery: every })),
+  stamp('extrastiff', 'Extra Stiff', 'deadletter', 'priority', [{ more: 1, every: 3 }, { more: 2, every: 3 }, { more: 2, every: 2 }],
+    ({ more, every }) => `Hold ${more} more Play Dead ${more === 1 ? 'use' : 'uses'}, and start each fight with ${more} more. One comes back every ${every} rounds.`,
+    ({ more, every }) => ({ maxCharges: more, startCharges: more, chargeEvery: every })),
   stamp('certified', 'Certified Deceased', 'deadletter', 'golden', [0.3, 0.45, 0.6],
     (v) => `Once per route, survive a killing blow with ${pct(v)} health.`,
     (v) => ({ reviveHp: v })),
+  stamp('ghostwriter', 'Ghost Writer', 'deadletter', 'priority', [6, 10, 14],
+    (n) => `Each time you Play Dead, toss ${letters(n)} at random enemies.`,
+    (n) => ({ trickLetters: n }),
+    { kind: 'fooled', value: 30, text: 'Fool 30 enemies in total' }),
 ];
 
 export const STAMP_BY_ID = Object.fromEntries(STAMPS.map((s) => [s.id, s]));

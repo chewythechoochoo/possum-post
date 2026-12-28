@@ -291,6 +291,24 @@
 .st-mark-chill > .ink:nth-child(2) { right: 0; top: -8%; }
 .st-mark-chill > .ink:nth-child(3) { right: 18%; bottom: 8%; }
 
+.st-mark-shell {
+  inset: 0;
+}
+
+.st-mark-ice {
+  left: -9%;
+  bottom: -3%;
+  width: 118%;
+}
+
+.st-mark-ice .crack {
+  display: none;
+}
+
+.st-mark-ice .crack.on {
+  display: inline;
+}
+
 /* ---- bars ---- */
 
 .st-bars {
@@ -299,6 +317,25 @@
   bottom: calc(var(--h) + 7px);
   width: clamp(54px, var(--side) * 0.84, 190px);
   translate: -50% 0;
+  transition: translate calc(200ms / var(--speed)) ease-out;
+}
+
+/* ---- in the air: the sprite goes up (mirrors Unit.altitude), the bars take its place on the ground ---- */
+
+.st-aloft {
+  z-index: 950 !important; /* in front of whoever rushes past below */
+}
+
+.st-aloft .st-body {
+  transform: translateY(-60%);
+}
+
+.st-aloft .st-shadow {
+  transform: scale(0.62);
+}
+
+.st-aloft .st-bars {
+  translate: -50% var(--h);
 }
 
 .st-bar {
@@ -362,11 +399,17 @@
 
 .st-over-bar {
   display: flex;
-  align-items: flex-end;
+  flex-wrap: wrap-reverse;
+  align-items: flex-start;
   justify-content: space-between;
   gap: 4px;
   min-height: 18px;
   margin: 0 1px 2px;
+}
+
+/* A name longer than its bar sticks out evenly, not off the edge of the scene. */
+.st-foe .st-over-bar {
+  justify-content: center;
 }
 
 .st-label,
@@ -383,7 +426,8 @@
 
 .st-pips {
   display: flex;
-  gap: 5px;
+  flex-wrap: wrap-reverse;
+  gap: 2px 5px;
 }
 
 .st-pip {
@@ -397,8 +441,9 @@
 }
 
 .st-pip[data-kind='atk'] > .ink,
+.st-pip[data-kind='rage'] > .ink,
 .st-pip[data-kind='taken'] > .ink {
-  width: 18px;
+  width: 19px;
 }
 
 /* ---- effects ---- */
@@ -467,6 +512,7 @@
 .fx-num[data-tone='special'] { --fill: #ff8a6e; }
 .fx-num[data-tone='friend'] { --fill: #c3ecc6; }
 .fx-num[data-tone='burn'] { --fill: #ffb45c; }
+.fx-num[data-tone='sting'] { --fill: #c3e88f; }
 .fx-num[data-tone='crit'] { --fill: #ffd84f; }
 .fx-num[data-tone='hurt'] { --fill: #ff9488; }
 .fx-num[data-tone='heavy'] { --fill: #ff6a5a; }

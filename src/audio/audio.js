@@ -203,6 +203,45 @@ const SOUNDS = {
       k.tone(o, t + 0.3, { type: 'triangle', from: 480 * p, to: 390 * p, length: 0.09, level: 0.08 });
     },
   },
+  curl: {
+    gap: 0.2,
+    rank: 2,
+    play(k, o, t, p) {
+      [0, 0.05, 0.1].forEach((d, i) => k.cork(o, t + d, p * (0.7 + i * 0.12), 0.24));
+      k.thud(o, t + 0.2, 1.2 * p, 0.5, 0.15);
+    },
+  },
+  fly: {
+    gap: 0.2,
+    rank: 2,
+    play(k, o, t, p) {
+      [0, 0.09, 0.18, 0.27].forEach((d) => k.noise(o, t + d, { filter: 'lowpass', from: 1500 * p, to: 380, length: 0.08, attack: 0.02, level: 0.3 }));
+      k.tone(o, t, { type: 'triangle', from: 330 * p, to: 760 * p, length: 0.3, attack: 0.04, level: 0.12 });
+    },
+  },
+  bounce: {
+    gap: 0.12,
+    rank: 2,
+    play(k, o, t, p) {
+      k.thud(o, t, 1.1 * p, 0.55, 0.16);
+      k.boing(o, t + 0.02, 1.4 * p, 0.3);
+    },
+  },
+  crack: {
+    gap: 0.05,
+    play(k, o, t, p) {
+      k.noise(o, t, { filter: 'highpass', from: 2600 * p, length: 0.04, level: 0.24 });
+      k.mallet(o, t + 0.02, 1760 * p, { level: 0.1, length: 0.12 });
+    },
+  },
+  shatter: {
+    gap: 0.1,
+    rank: 1,
+    play(k, o, t, p) {
+      k.noise(o, t, { filter: 'highpass', from: 2200 * p, to: 4600, length: 0.22, level: 0.26 });
+      [1568, 2093, 1760, 2349].forEach((f, i) => k.mallet(o, t + 0.03 + i * 0.045, f * p, { level: 0.12, length: 0.2 }));
+    },
+  },
   fooled: {
     gap: 0.2,
     rank: 1,

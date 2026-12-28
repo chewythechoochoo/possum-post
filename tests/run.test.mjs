@@ -6,11 +6,12 @@ import {
   pickStamp, rerollDraft, skipDraft, abandonRun, heroStats, isValidRun,
 } from '../src/core/run.js';
 import {
-  defaultMeta, loadMeta, saveMeta, loadRun, saveRun, clearRun, buyUpgrade, upgradeCost, equip, setCompanion,
+  defaultMeta, loadMeta, saveMeta, loadRun, saveRun, clearRun, buyUpgrade, upgradeCost, equip, togglePartner, setCarrier, grantGoals, listGoals,
   applyRunResult, isChapterOpen,
 } from '../src/core/meta.js';
 import { STAMPS, STAMP_BY_ID } from '../src/data/stamps.js';
 import { ENEMIES } from '../src/data/enemies.js';
+import { GEAR } from '../src/data/gear.js';
 import {
   CHAPTERS, ROUTE_PLAN, QUIET_LINES, FIRST_DAY_LINES, CLEAR_LINES,
 } from '../src/data/chapters.js';
@@ -537,7 +538,7 @@ test('clearing a chapter pays, unlocks and is only paid once', () => {
   assert.equal(receipt.coins, (8 + 60 + 80) * 1.5 + 70);
   assert.equal(receipt.coins, receipt.breakdown.reduce((sum, l) => sum + l.amount, 0));
   assert.equal(meta.coins, receipt.coins);
-  assert.deepEqual(receipt.unlocks.map((u) => u.id), [2, 'hedgehog']);
+  assert.deepEqual(receipt.unlocks.map((u) => `${u.kind} ${u.id}`), ['chapter 2', 'place 2', 'companion hedgehog']);
   assert.equal(receipt.gear.length, 1);
   assert.equal(meta.gear.owned[receipt.gear[0].id], receipt.gear[0].stars);
   assert.equal(isChapterOpen(meta, 2), true);
@@ -560,8 +561,8 @@ test('Digsby joins after five elites in total', () => {
   finishBattle(run, fought(run));
   abandonRun(run);
   assert.deepEqual(applyRunResult(meta, run).unlocks, [{ kind: 'companion', id: 'mole', name: 'Digsby the Mole' }]);
-  assert.equal(setCompanion(meta, 'mole').ok, true);
-  assert.equal(setCompanion(meta, 'moth').ok, false);
+  assert.equal(togglePartner(meta, 'mole').ok, true);
+  assert.equal(togglePartner(meta, 'moth').ok, false);
 });
 
 test('upgrades and gear follow the rules', () => {
@@ -633,14 +634,115 @@ test('damaged saves fall back to defaults and never throw', () => {
 
   const mixed = storageWith({ [metaKey]: JSON.stringify({
     coins: 50, upgrades: { boots: 99, jetpack: 1 }, gear: { owned: { cone: 9 }, equipped: { hat: 'cone', bag: 'cone' } },
-    companion: 'moth', settings: { speed: 3, sound: false, music: 'loud' },
+    companion: 'moth', party: ['moth', 'nobody'], carrier: 'pigeon', goals: { nope: 1 }, unlocked: { places: 'x', companions: ['nobody'], carriers: 5 }, settings: { speed: 3, sound: false, music: 'loud' },
   }) });
   const meta = loadMeta(mixed);
   assert.equal(meta.coins, 50);
   assert.deepEqual(meta.upgrades, { boots: 5 });
   assert.deepEqual(meta.gear, { owned: { cap: 1, satchel: 1, cone: 5 }, equipped: { hat: 'cone', bag: 'satchel', charm: null } });
-  assert.equal(meta.companion, 'snail');
+  assert.deepEqual([meta.carrier, meta.party, meta.goals], ['possum', [null, null], {}]);
+  assert.deepEqual(meta.unlocked, defaultMeta().unlocked);
   assert.deepEqual([meta.settings.speed, meta.settings.sound, meta.settings.music], [1, false, true]);
+});
+
+// ---------------------------------------------------------------- characters and goals
+
+test('the party has one place at first, and the longest there makes room', () => {
+  const meta = defaultMeta();
+  meta.unlocked.companions.push('mole', 'moth');
+  togglePartner(meta, 'mole');
+  assert.deepEqual(meta.party, ['mole', null]);
+  meta.unlocked.places = 2;
+  togglePartner(meta, 'snail');
+  assert.deepEqual(meta.party, ['mole', 'snail']);
+  togglePartner(meta, 'moth');
+  assert.deepEqual(meta.party, ['snail', 'moth']);
+  togglePartner(meta, 'snail');
+  assert.deepEqual(meta.party, ['moth', null]);
+  togglePartner(meta, 'moth');
+  assert.deepEqual(meta.party, [null, null]);
+  assert.deepEqual(start('alone', 1, meta).party, []);
+});
+
+test('a carrier has to be unlocked, and changes the stats of the next route', () => {
+  const meta = defaultMeta();
+  assert.equal(setCarrier(meta, 'armadillo').ok, false);
+  const before = heroStats(start('a', 1, meta));
+  meta.unlocked.carriers.push('armadillo');
+  assert.equal(setCarrier(meta, 'armadillo').ok, true);
+  const run = start('a', 1, meta);
+  assert.equal(run.carrier, 'armadillo');
+  assert.ok(heroStats(run).maxHp > before.maxHp && heroStats(run).atk < before.atk);
+});
+
+test('goals measure progress, pay once and never ask for something impossible', () => {
+  const meta = defaultMeta();
+  assert.deepEqual(grantGoals(meta), []);
+  const all = listGoals(meta);
+  assert.equal(new Set(all.map((g) => g.id)).size, all.length);
+  assert.ok(all.every((g) => !g.done && g.need > 0 && (g.have === 0 || g.rule.kind === 'gear')));
+
+  meta.stats.kills = 150;
+  const news = grantGoals(meta);
+  assert.deepEqual(news.map((n) => `${n.kind} ${n.id ?? n.amount}`), ['carrier armadillo', 'stamp fingers', 'coins 150']);
+  assert.equal(meta.coins, 150);
+  assert.deepEqual(grantGoals(meta), []);
+  assert.equal(listGoals(meta).find((g) => g.id === 'coins:kills').done, true);
+
+  // Somebody who has done everything has everything.
+  Object.assign(meta, { cleared: { 1: true, 2: true, 3: true }, best: { 4: 60 }, album: Object.fromEntries(STAMPS.map((s) => [s.id, 1])) });
+  meta.gear.owned = Object.fromEntries(Object.keys(GEAR).map((id) => [id, 1]));
+  for (const key of Object.keys(meta.stats)) meta.stats[key] = 1000;
+  grantGoals(meta);
+  assert.ok(listGoals(meta).every((g) => g.done));
+  assert.equal(meta.unlocked.places, 2);
+});
+
+test('stamps behind a goal are not offered until it is met', () => {
+  const offered = (meta) => {
+    const ids = new Set();
+    for (let i = 0; i < 60; i++) {
+      const run = playRoute(start(`offers ${i}`, 1, meta), createBot({ policy: 'random', rng: createRng(i) }));
+      for (const id of Object.keys(run.collected)) ids.add(id);
+    }
+    return STAMPS.filter((s) => s.unlock && ids.has(s.id)).length;
+  };
+  const meta = defaultMeta();
+  assert.equal(offered(meta), 0);
+  meta.unlocked.stamps = STAMPS.filter((s) => s.unlock).map((s) => s.id);
+  assert.ok(offered(meta) >= 4);
+});
+
+test('the first boss guards a chapter until it is delivered, then any of them may', () => {
+  const bosses = (meta) => new Set(Array.from({ length: 40 }, (_, i) => start(`boss ${i}`, 1, meta).route.at(-1).enemy));
+  const meta = defaultMeta();
+  assert.deepEqual([...bosses(meta)], ['binsworth']);
+  meta.cleared[1] = true;
+  assert.deepEqual([...bosses(meta)].toSorted(), ['binsworth', 'tibbs']);
+});
+
+test('saves and routes from before the party keep everything', () => {
+  const storage = storageWith();
+  saveMeta(storage, defaultMeta());
+  saveRun(storage, start());
+  const [metaKey, runKey] = Object.keys(storage.data);
+  const { carrier, party, unlocked, goals, ...old } = defaultMeta();
+  Object.assign(old, { companion: 'mole', companions: ['snail', 'mole'], coins: 86, cleared: { 1: true } });
+  const { carrier: c, party: p, locked, firstBoss, ...oldRun } = start('old', 1);
+  storage.data[metaKey] = JSON.stringify(old);
+  storage.data[runKey] = JSON.stringify({ ...oldRun, companion: 'mole' });
+
+  const meta = loadMeta(storage);
+  assert.deepEqual([meta.party, meta.coins, meta.carrier], [['mole', null], 86, 'possum']);
+  assert.deepEqual(grantGoals(meta).map((n) => n.id), [2, 'hedgehog']);
+  const run = loadRun(storage);
+  assert.deepEqual([run.party, run.carrier, run.locked.length], [['mole'], 'possum', 6]);
+  assert.ok(!('companion' in run) && isValidRun(run));
+
+  // And what is saved now comes back unchanged.
+  togglePartner(meta, 'hedgehog');
+  saveMeta(storage, meta);
+  assert.deepEqual(loadMeta(storage), meta);
 });
 
 // ---------------------------------------------------------------- the whole thing
@@ -649,7 +751,7 @@ test('100 complete routes, saved and reloaded at every step, match the same rout
   const presets = ['none', 'half', 'full'];
   let wins = 0;
   for (let i = 0; i < 100; i++) {
-    const meta = makeMeta({ upgrades: presets[i % 3], companion: ['snail', 'hedgehog', 'moth', 'mole', 'none'][i % 5] });
+    const meta = makeMeta({ upgrades: presets[i % 3], carrier: ['possum', 'armadillo', 'pigeon'][i % 3], party: [['snail'], ['hedgehog', 'frog'], ['moth', 'crab'], ['mole', 'skunk'], [], ['ladybird']][i % 6] });
     const play = (persist) => playRoute(
       start(`whole ${i}`, 1 + (i % 4), meta),
       createBot({ policy: i % 2 ? 'family' : 'random', rng: createRng(hashSeed(`bot ${i}`)) }),

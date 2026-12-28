@@ -106,6 +106,11 @@ function starPath(points, outer, inner, centre) {
   return `M${corners.join('L')}Z`;
 }
 
+const GHOST = `<path d="M7 53C9 40 6 32 8 22 10 12 17 7 26 7s17 6 18 16c1 11-1 18 3 30-4 2-7-3-10-3s-5 5-9 5-5-5-9-5-6 5-12 3Z" fill="#fff" ${line(2.8)}/><circle cx="20" cy="25" r="2" fill="${INK}"/><circle cx="34" cy="24" r="2" fill="${INK}"/><path d="M23 32c1.5 1.5 2.5 0 3.5 0s2 1.5 3.5 0" fill="none" ${line(2)}/>`;
+
+// A small blade next to an arrow: attack went up or down.
+const attack = (arrow, colour) => `<path d="M9 2 14 8v11H4V8Z" fill="#e9eef2" ${line(2.4)}/><path d="M2 20h14M9 21v6" fill="none" ${line(4)}/><path d="${arrow}" fill="none" stroke="${INK}" stroke-width="8.5" stroke-linecap="round" stroke-linejoin="round"/><path d="${arrow}" fill="none" stroke="${colour}" stroke-width="4.2" stroke-linecap="round" stroke-linejoin="round"/>`;
+
 // name: [viewBox width, viewBox height, markup]
 const DRAWINGS = {
   letter: [48, 36, `<path d="M3 4 45 2.5 46 32 2.5 33.5Z" fill="#fffdf6" ${line(3)}/><path d="M4 5 24.5 20 45 4" fill="none" ${line(2.6)}/><path d="M7 29.5h5M17 29h5M27 29h5M37 28.5h4" fill="none" stroke="#e4574c" stroke-width="3"/>`],
@@ -121,12 +126,27 @@ const DRAWINGS = {
   drip: [60, 40, `<path d="M3 3h54c1 7-4 8-5 13-.8 5-6 5-7 0-1-4-4-3.5-5 .5-1 7 0 19-5 20s-7-8-7-15c0-4-4-4.5-5-1-1 6-1 10-4.5 10S13 25 12.5 18C12 11 3 11 3 3Z" fill="#d9483b" ${line(2.6)}/><path d="M10 7.5h22" fill="none" stroke="#f08a78" stroke-width="2.8" stroke-linecap="round"/>`],
   seal: [70, 70, `<path d="M35 4c8-2 9 4 15 5s11 5 11 11 6 9 5 15-6 8-7 14-6 11-13 11-9 6-16 5-8-7-14-9S5 49 6 42s-3-9 0-15 8-7 11-12 10-9 18-11Z" fill="#d9483b" ${line(3.2)}/><circle cx="35" cy="35" r="19" fill="none" stroke="#8d2018" stroke-width="2.8"/><path d="M24.5 28.5h21v14.5h-21ZM25 29l10 8 10-8" fill="none" stroke="#8d2018" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/>`],
   heart: [26, 24, `<path d="M13 21.5C5 16 2.5 12 2.5 8 2.5 4.5 5 2.5 7.8 2.5c2.3 0 4.2 1.3 5.2 3.3 1-2 3-3.3 5.2-3.3 3 0 5.3 2 5.3 5.5 0 4-2.5 8-10.5 13.5Z" fill="#8fcf9f" ${line(2.6)}/>`],
-  ghost: [52, 58, `<circle cx="12" cy="13" r="6" fill="#55505c" ${line(2.6)}/><circle cx="38" cy="11" r="6" fill="#55505c" ${line(2.6)}/><path d="M7 53C9 40 6 32 8 22 10 12 17 7 26 7s17 6 18 16c1 11-1 18 3 30-4 2-7-3-10-3s-5 5-9 5-5-5-9-5-6 5-12 3Z" fill="#fff" ${line(2.8)}/><circle cx="20" cy="25" r="2" fill="${INK}"/><circle cx="34" cy="24" r="2" fill="${INK}"/><path d="M23 32c1.5 1.5 2.5 0 3.5 0s2 1.5 3.5 0" fill="none" ${line(2)}/>`],
+  ghost: [52, 58, `<circle cx="12" cy="13" r="6" fill="#55505c" ${line(2.6)}/><circle cx="38" cy="11" r="6" fill="#55505c" ${line(2.6)}/>${GHOST}`],
+  plainghost: [52, 58, GHOST],
   star: [24, 24, `<path d="M12 2.5 15 9l6.5.6-5 4.6 1.5 6.8-6-3.6-6 3.6 1.5-6.8-5-4.6L9 9Z" fill="#f3c74f" ${line(2.2)}/>`],
   flake: [24, 24, `<path d="M12 2v20M3.5 7l17 10M20.5 7l-17 10" fill="none" stroke="${INK}" stroke-width="5.5" stroke-linecap="round"/><path d="M12 2v20M3.5 7l17 10M20.5 7l-17 10" fill="none" stroke="#e6f6ff" stroke-width="2.6" stroke-linecap="round"/>`],
   spike: [18, 30, `<path d="M9 2 16 28 2 28Z" fill="#cfe9f7" ${line(2.6)}/>`],
   alarm: [56, 56, `<path d="M28 3c6 0 7 3 12 4s9 5 9 10 5 7 4 12-5 6-6 12-6 8-11 8-7 5-13 4-7-5-12-7-7-6-7-12-3-8 0-13 6-5 8-10 9-8 16-8Z" fill="#fffdf6" ${line(3)}/><path d="M28 9.5c10 0 18.5 8 18.5 18.5S38 46.5 28 46.5 9.5 38 9.5 28 18 9.5 28 9.5Z" fill="none" stroke="#d4372b" stroke-width="3"/><path d="M28 16v14" stroke="#d4372b" stroke-width="7" stroke-linecap="round"/><circle cx="28" cy="39" r="3.9" fill="#d4372b"/>`],
   riddle: [44, 50, `<path d="M12 15C12 8 17 4 23 4s11 4 11 10c0 8-9 9-9.5 18" fill="none" stroke="${INK}" stroke-width="13" stroke-linecap="round"/><circle cx="24" cy="43" r="6.8" fill="${INK}"/><path d="M12 15C12 8 17 4 23 4s11 4 11 10c0 8-9 9-9.5 18" fill="none" stroke="#cbbdf0" stroke-width="6.5" stroke-linecap="round" transform="translate(0 .5)"/><circle cx="24" cy="43" r="3.9" fill="#cbbdf0"/>`],
+  attackup: [38, 30, attack('M28 25V6M21.5 12.5 28 6l6.5 6.5', '#f0705f')],
+  attackdown: [38, 30, attack('M28 5v19M21.5 17.5 28 24l6.5-6.5', '#7fc4ea')],
+  leaf: [24, 28, `<path d="M12 2 15 6.5 19 6l-1 4.5 4 2.5-3 3.5 2 4-4.5.5L12 26l-4.5-5L3 20.5l2-4L2 13l4-2.5L5 6l4 .5Z" fill="#8cbf62" ${line(2.4)}/><path d="M12 8v13" fill="none" ${line(1.8)}/>`],
+  blot: [34, 32, `<path d="M17 3c4 0 4 4 7 5s7 1 7 5-4 4-3 8-2 7-6 6-4 3-8 2-3-4-7-5-5-4-3-8-1-6 3-8 6-5 10-5Z" fill="#5a4c8c" ${line(2.6)}/><path d="M11 12c1.5-2 3-3 5-3" fill="none" stroke="#a99bd8" stroke-width="2.6" stroke-linecap="round"/>`],
+  note: [30, 34, `<path d="M10 26V6l15-3v20" fill="none" ${line(4)}/><path d="M10 9 25 6" fill="none" ${line(5)}/><ellipse cx="7" cy="27" rx="4.8" ry="3.9" fill="#e4574c" ${line(2.4)}/><ellipse cx="22" cy="24" rx="4.8" ry="3.9" fill="#e4574c" ${line(2.4)}/>`],
+  peel: [38, 30, `<path d="M17 3c3-2 6 0 5 4 6 3 12 8 13 15-6-1-10-4-13-8 1 6 0 10-4 14-3-4-4-9-3-14-3 4-7 7-12 7C4 13 10 9 16 8Z" fill="#f6d458" ${line(2.6)}/>`],
+  smell: [18, 36, `<path d="M9 33C1 27 16 23 9 16S13 8 9 3" fill="none" stroke="${INK}" stroke-width="6.4" stroke-linecap="round"/><path d="M9 33C1 27 16 23 9 16S13 8 9 3" fill="none" stroke="#a9c36b" stroke-width="3.2" stroke-linecap="round"/>`],
+  // The next two lie on top of one enemy's picture: the shut shell of en_clam, and a block of ice around en_coldcase.
+  shell: [412, 391, `<path d="M26 92C16 112 8 124 9 146L30 142 100 162 200 190 300 216 398 236 396 226 350 200 300 178 250 156 180 131 120 113 40 94Z" fill="#ce9f98"/><path d="M27 90C15 108 7 126 9 148" fill="none" ${line(8)}/><path d="M12 124 50 112 78 142 112 130 140 160 176 146 204 176 240 162 266 192 302 180 328 210 362 204 398 232" fill="none" ${line(9)}/><path d="M98 196C100 160 116 148 134 149 156 150 164 176 158 208" fill="none" ${line(27)}/><path d="M98 200C100 160 116 148 134 149 156 150 164 176 157 212" fill="none" stroke="#c7a452" stroke-width="16"/>`],
+  ice: [110, 126, `<path d="M12 117C2 104 9 88 5 70S4 40 9 27C14 15 26 18 36 10S60 7 72 7s23 1 28 13 1 26 4 40 1 38-4 55c-4 4-8-3-13-2s-5 9-11 9-6-8-12-8-5 9-11 9-6-9-12-8-6 7-11 7-5-6-9-7-6 5-9 2Z" fill="#c9ecff" fill-opacity=".6" ${line(2.6)}/><path d="M16 40 27 26M15 56 38 24M90 98 98 84" fill="none" stroke="#fff" stroke-width="4" stroke-linecap="round"/>${[
+    'M70 7 62 27 73 40 62 60M73 40 87 45',
+    'M103 74 86 72 76 84 59 80M76 84 79 100',
+    'M5 62 24 66 33 82 23 96M24 66 41 59',
+  ].map((d) => `<path class="crack" d="${d}" fill="none" ${line(2.6)}/>`).join('')}`],
   tuft: [70, 40, `<path d="M4 40C8 32 5 22 1 16c8 3 11 9 13 15C15 20 14 10 9 3c10 5 14 15 15 26 2-9 6-17 14-22-4 8-6 15-6 23 4-7 9-11 17-12-6 5-9 12-9 22Z" fill="currentColor" ${line(1.6)}/>`],
   mound: [110, 34, `<path d="M3 34C8 18 22 16 30 19 38 5 62 4 70 16c14-5 30 2 37 18Z" fill="currentColor" ${line(1.8)}/>`],
   reed: [50, 74, `<path d="M12 74C13 50 10 36 7 26M26 74C26 50 28 32 33 14M36 74c1-14 5-24 11-32" fill="none" stroke="${INK}" stroke-width="5.4" stroke-linecap="round"/><path d="M12 74C13 50 10 36 7 26M26 74C26 50 28 32 33 14M36 74c1-14 5-24 11-32" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"/><path d="M4 28C2 20 3 12 6 10s6 6 5 17ZM30 16c-1-8 1-14 4-15s5 7 3 16Z" fill="#a5714b" ${line(1.5)}/>`],
@@ -190,7 +210,11 @@ const SCRAP_COLOURS = ['#fffdf6', '#fffdf6', '#6fb3d9', '#e4574c', '#f0d7a7'];
 const MAX_NODES = 130;
 
 // Where text goes when its place is taken: beside the first one, then a row up. In text widths and lines.
-const LANES = [0, 1, 2, 3].flatMap((row) => [[0, row], [0.9, row + 0.25], [-0.9, row + 0.25]]);
+// The last three are further down, for when the top of the scene is full.
+const LANES = [...[0, 1, 2, 3].flatMap((row) => [[0, row], [0.9, row + 0.25], [-0.9, row + 0.25]]), [0, -2.4], [0.9, -2.4], [-0.9, -2.4]];
+
+// The day number and the pause button lie over the top corners of the scene. In pixels.
+const CORNERS = { height: 52, left: 120, right: 56 };
 
 const place = (x, y, turn = 0, scale = 1) => `translate(${x}px, ${y}px) rotate(${turn}deg) scale(${scale})`;
 
@@ -325,13 +349,14 @@ export function createFx(layer, motion) {
 
   // The first spot near (x, y) that covers no other text on the scene.
   function freeSpot(x, y, width, height) {
-    const right = layer.clientWidth - width / 2 - 2;
-    let spot;
+    let spot = null;
     for (const [across, up] of LANES) {
-      spot = {
-        x: Math.max(width / 2 + 2, Math.min(right, x + across * width)),
-        y: Math.max(height * 0.7, y - up * height * 1.2),
-      };
+      const top = Math.max(height * 0.7, y - up * height * 1.2);
+      const inCorners = top - height * 0.6 < CORNERS.height;
+      const left = width / 2 + (inCorners ? CORNERS.left : 2);
+      const right = layer.clientWidth - width / 2 - (inCorners ? CORNERS.right : 2);
+      if (spot && left > right) continue; // too wide to fit between the corners
+      spot = { x: Math.max(left, Math.min(right, x + across * width)), y: top };
       const taken = [...openTexts.values()].some((other) =>
         Math.abs(other.x - spot.x) < (other.width + width) * 0.46 && Math.abs(other.y - spot.y) < (other.height + height) * 0.55);
       if (!taken) break;

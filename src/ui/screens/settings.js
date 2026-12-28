@@ -6,7 +6,7 @@ import { glyph, plainButton, postmark } from './parts.js';
 const BOXES = [
   { key: 'sound', label: 'Sound', text: 'Thumps, paper, small regrets.' },
   { key: 'music', label: 'Music', text: 'A modest tune for walking.' },
-  { key: 'autoPlayDead', label: 'Auto Play Dead', text: 'The possum lies down by itself. It misjudges about one heavy hit in three.' },
+  { key: 'autoPlayDead', label: 'Auto Play Dead', text: 'Uses your fight button for you. It misjudges about one heavy hit in three.' },
   { key: 'reducedMotion', label: 'Less motion', text: 'Fewer slides, hops and shakes.' },
 ];
 
@@ -17,7 +17,7 @@ export function settingsPage(app) {
   const boxes = BOXES.map(({ key, label, text }) => {
     const box = h('button', { class: 'tick', role: 'switch', 'aria-checked': String(Boolean(settings[key])) },
       h('span', { class: 'tick__box' }, glyph('check')),
-      h('span', { class: 'tick__text' }, h('b', {}, label), h('span', {}, text)));
+      h('span', { class: 'tick__text' }, h('b', {}, app.forCarrier(label)), h('span', {}, text)));
     box.addEventListener('click', () => {
       app.setSetting(key, !settings[key]);
       box.setAttribute('aria-checked', String(Boolean(settings[key])));
@@ -29,7 +29,7 @@ export function settingsPage(app) {
   function askFirst() {
     const keep = plainButton('Keep everything', offer);
     fill(shred,
-      h('p', {}, h('b', {}, 'Shred all records?'), ' Coins, upgrades, gear, companions, the album and any route in progress are gone for good.'),
+      h('p', {}, h('b', {}, 'Shred all records?'), ' Coins, upgrades, gear, goals, everybody who joined you, the album and any route in progress are gone for good.'),
       h('div', { class: 'form__pair' }, keep, plainButton('Shred it all', () => app.eraseAll(), 'slip--danger')));
     keep.focus();
   }

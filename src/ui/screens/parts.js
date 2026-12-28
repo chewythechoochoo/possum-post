@@ -2,6 +2,9 @@
 
 import { h, svg, animate, reducedMotion } from '../dom.js';
 import { img } from '../../data/assets.js';
+import { CARRIERS, forCarrier } from '../../data/carriers.js';
+import { CHAPTER_BY_ID } from '../../data/chapters.js';
+import { COMPANIONS } from '../../data/companions.js';
 import { STAMP_BY_ID, FAMILIES } from '../../data/stamps.js';
 import { wordsIn } from '../../data/words.js';
 
@@ -19,13 +22,14 @@ const GLYPHS = {
   back: { line: 'M14.5 5.5 8 12l6.5 6.5' },
   next: { line: 'M9.5 5.5 16 12l-6.5 6.5' },
   check: { line: 'm4.5 12.5 5 5.5L20 5.5' },
+  settings: { solid: 'M9.8 4.8L10.1 2L13.9 2L14.2 4.8L15.5 5.4L17.7 3.6L20.4 6.3L18.6 8.5L19.2 9.8L22 10.1L22 13.9L19.2 14.2L18.6 15.5L20.4 17.7L17.7 20.4L15.5 18.6L14.2 19.2L13.9 22L10.1 22L9.8 19.2L8.5 18.6L6.3 20.4L3.6 17.7L5.4 15.5L4.8 14.2L2 13.9L2 10.1L4.8 9.8L5.4 8.5L3.6 6.3L6.3 3.6L8.5 5.4zM12 8.9a3.1 3.1 0 1 0 .01 0z' },
   lock: { line: 'M8 11V8c0-5 8-5 8 0v3M12 14.8v2', box: 'M5.5 11h13v9h-13z' },
 };
 
 export function glyph(name) {
   const { line, solid, box } = GLYPHS[name];
   return svg('svg', { viewBox: '0 0 24 24', class: `glyph glyph--${name}`, 'aria-hidden': 'true' },
-    solid && svg('path', { d: solid, class: 'glyph__solid' }),
+    solid && svg('path', { d: solid, class: 'glyph__solid', 'fill-rule': 'evenodd' }),
     box && svg('path', { d: box, class: 'glyph__line' }),
     line && svg('path', { d: line, class: 'glyph__line' }));
 }
@@ -57,17 +61,18 @@ export function postmark({ top = '', mid = '', bottom = '', waves = false, class
 }
 
 // A postage stamp: perforated paper, family colour, art, and one small postmark per rank.
-export function stampEl(id, rank = 1, { size = 'mid', name = false, collected = true } = {}) {
+export function stampEl(id, rank = 1, { size = 'mid', name = false, collected = true, locked = false } = {}) {
   const stamp = STAMP_BY_ID[id];
   const family = FAMILIES[stamp.family];
   return h('span', {
-    class: `st st--${size} st--${stamp.rarity} ${collected ? '' : 'st--missing'}`,
+    class: `st st--${size} st--${stamp.rarity} ${collected ? '' : 'st--missing'} ${locked ? 'st--locked' : ''}`,
     style: { '--fam': family.color },
   },
     h('span', { class: 'st__cut' },
       h('span', { class: 'st__paper perf' },
         h('span', { class: 'st__face' }, pic(`st_${id}`)),
         name && h('span', { class: 'st__name' }, stamp.name))),
+    locked && pic('ic_lock', 'st__lock'),
     rank > 0 && h('span', { class: 'st__marks', 'aria-hidden': 'true' },
       Array.from({ length: rank }, () => h('i'))));
 }
@@ -81,8 +86,8 @@ export function setPips(count) {
 }
 
 // A stamp's text at rank `to`, with the numbers that change from rank `from` shown as "old new".
-export function rankChange(stamp, from, to) {
-  const next = stamp.desc(to);
+export function rankChange(stamp, from, to, carrier) {
+  const next = forCarrier(stamp.desc(to), carrier);
   if (!from) return next;
   const isNumber = (word) => /\d/.test(word);
   const before = stamp.desc(from).split(' ').filter(isNumber);
@@ -135,11 +140,52 @@ export function tagButton({ index, label, detail, disabled, stampId, onclick }) 
     stampId && stampEl(stampId, 0, { size: 'mini' }));
 }
 
-// Small print that says what the game words in `text` mean.
-export function wordNotes(text, max) {
-  const words = wordsIn(text, max);
+// Small print that says what the game words in `text` mean. Takes the text as written, before forCarrier.
+export function wordNotes(text, carrier) {
+  const words = wordsIn(text, 2, carrier);
   return words.length > 0 && h('dl', { class: 'wordnotes' },
     words.map((w) => h('div', {}, h('dt', {}, `${w.word}:`), ' ', h('dd', {}, w.text))));
+}
+
+// How far along something is: a bar, and the same in numbers.
+export function meter(have, need) {
+  return h('span', { class: 'meter' },
+    h('span', { class: 'meter__track', 'aria-hidden': 'true' }, h('i', { style: { width: `${(have / need) * 100}%` } })),
+    h('span', { class: 'num' }, `${have} of ${need}`));
+}
+
+// What a route or a goal can bring: a picture, the tag it gets on the Goals page, and the news as [what, name].
+const REWARDS = {
+  chapter: ({ id, name }) => ({ icon: pic(CHAPTER_BY_ID[id].bg, 'view'), news: ['New route:', name] }),
+  place: () => ({ icon: pic('ic_party'), tag: 'Party place', news: ['New party place:', 'room for a second companion'] }),
+  companion: ({ id }) => ({ icon: pic(COMPANIONS[id].img), tag: 'Companion', news: ['New companion:', COMPANIONS[id].name] }),
+  carrier: ({ id }) => ({ icon: pic(`${CARRIERS[id].img}_idle`), tag: 'Mail carrier', news: ['New mail carrier:', CARRIERS[id].name] }),
+  stamp: ({ id }) => ({ icon: stampEl(id, 0, { size: 'mini' }), tag: 'New stamp', news: ['New stamp on routes:', STAMP_BY_ID[id].name] }),
+  coins: ({ amount, name }) => ({ icon: pic('ic_coin'), tag: `${amount} coins`, news: [`${amount} coins for a goal:`, name] }),
+};
+
+export const rewardOf = (reward) => REWARDS[reward.kind](reward);
+
+export function newsLine(unlock) {
+  const { icon, news: [what, name] } = rewardOf(unlock);
+  return [icon, h('span', {}, `${what} `, h('b', {}, name))];
+}
+
+// Somebody or something to choose. Without `onclick` it can only be read. `explain` is text whose game word gets a note.
+export function pickCard({ key, name, tag, chosen, toEarn, stars, action, onclick, fresh, explain = '', carrier }, ...body) {
+  const [word] = wordsIn(explain, 1, carrier);
+  return h(onclick ? 'button' : 'div', {
+    class: `pick ${chosen ? 'pick--on' : ''} ${onclick ? '' : 'pick--shut'}`,
+    'aria-pressed': onclick && String(Boolean(chosen)), onclick,
+  },
+    h('span', { class: 'pick__pic' }, pic(key), !onclick && pic('ic_lock', 'pick__lock')),
+    h('span', { class: 'pick__text' },
+      h('span', { class: 'pick__name' }, h('b', {}, name), tag && h('span', { class: 'pick__tag' }, tag), fresh && h('span', { class: 'newflag' }, 'New')),
+      body,
+      word && h('span', { class: 'pick__note' }, h('b', {}, `${word.word}:`), ` ${word.text}`),
+      toEarn,
+      (stars || action) && h('span', { class: 'pick__foot' }, stars,
+        h('span', { class: onclick ? 'pick__action' : '' }, chosen && glyph('check'), action))));
 }
 
 export function plainButton(label, onclick, className = '') {

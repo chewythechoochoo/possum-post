@@ -1,8 +1,9 @@
-// The post office: chapter picker (or the unfinished route) pinned to the wall, and four pigeonholes.
+// The post office: chapter picker (or the unfinished route) pinned to the wall, and five pigeonholes.
 
 import { h, fill, animate, plural } from '../dom.js';
 import { CHAPTERS, CHAPTER_BY_ID } from '../../data/chapters.js';
 import { ENEMIES } from '../../data/enemies.js';
+import { CARRIERS } from '../../data/carriers.js';
 import { COMPANIONS } from '../../data/companions.js';
 import { heroStats } from '../../core/run.js';
 import { isChapterOpen } from '../../core/meta.js';
@@ -31,6 +32,13 @@ export function createHomeView(app) {
     return best ? `Furthest: day ${best} of 25.` : 'Not delivered yet.';
   }
 
+  // The first boss guards a route until it is delivered. After that any of them may turn up.
+  function bossText({ id, endless, bosses }) {
+    if (endless) return 'Goes on until you drop. A boss every 12 days.';
+    const names = bosses.map((boss) => ENEMIES[boss].name);
+    return `25 days. The boss is ${meta.cleared[id] ? names.join(' or ') : names[0]}.`;
+  }
+
   function pinned(...children) {
     fill(card, h('span', { class: 'pin', 'aria-hidden': 'true' }), children);
   }
@@ -54,10 +62,10 @@ export function createHomeView(app) {
         chapterStamp(chapter, meta.cleared[chapterId]),
         h('div', { class: 'routecard__facts' },
           h('p', {}, chapter.tagline),
-          h('p', { class: 'routecard__boss' }, chapter.endless ? 'Goes on until you drop. A boss every 12 days.' : `25 days. The boss is ${ENEMIES[chapter.bosses[0]].name}.`),
+          h('p', { class: 'routecard__boss' }, bossText(chapter)),
           h('p', { class: 'routecard__best' }, progressText(chapter)))),
       open
-        ? rubberStamp('Start route', () => app.beginRoute(chapterId), { className: 'rubber--wide' })
+        ? rubberStamp('Start route', () => app.beginRoute(chapter.id), { className: 'rubber--wide' })
         : h('p', { class: 'routecard__locked' }, glyph('lock'), 'Not on your schedule yet'));
     if (direction) {
       animate(card, [{ transform: `translateX(${direction * 60}px) rotate(${direction * 3}deg)`, opacity: 0.2 }, { transform: 'none', opacity: 1 }],
@@ -94,23 +102,41 @@ export function createHomeView(app) {
 
   const untrained = !app.run && !meta.seenTutorial.training;
   const locked = untrained && !meta.stats.runs;
-  const hole = (label, icon, page) => h('button', { class: `hole hole--${page}`, disabled: locked && page !== 'settings', onclick: () => app.openPage(page) },
+  const hole = (label, icon, page) => h('button', { class: `hole hole--${page}`, disabled: locked, onclick: () => app.openPage(page) },
     h('span', { class: 'hole__box' }, icon), h('span', { class: 'hole__plate' }, label));
+  const party = hole('Party', pic('ic_party'), 'party');
+  const goals = hole('Goals', pic('ic_goal'), 'goals');
+  const floor = h('div', { class: 'home__floor', 'aria-hidden': 'true' });
 
   const firstStamp = Object.keys(meta.album)[0];
   const purse = coins(meta.coins, 'coins--tag');
   const el = h('main', { class: 'screen home' },
     pic('bg_office', 'home__room'),
     h('header', { class: 'home__top' }, h('h1', {}, pic('logo', 'home__logo', 'Possum Post')), purse,
-      !locked && h('button', { class: 'home__help', 'aria-label': 'How to play', onclick: () => app.openPage('howto') }, '?')),
+      h('div', { class: 'home__tools' },
+        h('button', { class: 'home__tool', 'aria-label': 'Settings', onclick: () => app.openPage('settings') }, glyph('settings')),
+        !locked && h('button', { class: 'home__tool', 'aria-label': 'How to play', onclick: () => app.openPage('howto') }, '?'))),
     cardSlot,
-    h('div', { class: 'home__floor', 'aria-hidden': 'true' },
-      meta.companion && pic(COMPANIONS[meta.companion].img, 'home__friend'), pic('hero_idle', 'home__possum')),
+    floor,
     h('nav', { class: 'cubby', 'aria-label': 'Post office' },
       hole('Upgrades', pic('ic_letter'), 'sorting'),
       hole('Gear', pic(`gear_${meta.gear.equipped.bag ?? 'satchel'}`), 'locker'),
+      party,
       hole('Album', stampEl(firstStamp ?? 'papercut', 0, { size: 'mini' }), 'album'),
-      hole('Settings', h('span', { class: 'hole__form' }, h('i'), h('i'), h('i')), 'settings')));
+      goals));
+
+  // What the pages can change: coins, who is standing here, and the marks on things that are new.
+  function refresh() {
+    purse.lastChild.textContent = meta.coins;
+    fill(floor,
+      meta.party.filter(Boolean).map((id) => pic(COMPANIONS[id].img, 'home__friend')),
+      pic(`${CARRIERS[meta.carrier].img}_idle`, 'home__carrier'));
+    for (const [button, page] of [[party, 'party'], [goals, 'goals']]) {
+      button.querySelector('.newflag')?.remove();
+      if (app.hasFresh(page)) button.append(h('span', { class: 'newflag' }, 'New'));
+    }
+  }
+  refresh();
 
   if (app.run) showResume();
   else if (untrained) showFirstDay();
@@ -118,11 +144,7 @@ export function createHomeView(app) {
 
   return {
     el,
-    refresh() {
-      purse.lastChild.textContent = meta.coins;
-      fill(el.querySelector('.home__floor'),
-        meta.companion && pic(COMPANIONS[meta.companion].img, 'home__friend'), pic('hero_idle', 'home__possum'));
-    },
+    refresh,
     main: () => card.querySelector('.rubber')?.click(),
   };
 }

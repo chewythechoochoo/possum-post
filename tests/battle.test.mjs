@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
 import { describe, it, test } from 'node:test';
 
-import { computeHeroStats, createBattle, HERO_BASE } from '../src/core/battle.js';
+import { battleExtras, computeHeroStats, createBattle, HERO_BASE } from '../src/core/battle.js';
 import { createRng, hashSeed } from '../src/core/rng.js';
+import { CARRIERS, CARRIER_POSES, forCarrier } from '../src/data/carriers.js';
 import { COMPANIONS } from '../src/data/companions.js';
 import { ENEMIES, makeEnemy } from '../src/data/enemies.js';
 import { equippedGear, GEAR, GEAR_SLOTS, gearMods } from '../src/data/gear.js';
@@ -53,7 +54,7 @@ function runUntil(battle, fits, limit = 400) {
 
 // The first event tells whose beat it was. Chilling the companion is the enemy's doing.
 const isEnemyBeat = ([first]) =>
-  first.t !== 'round' && first.who !== 'hero' && (first.who !== 'companion' || first.t === 'stun');
+  first.t !== 'round' && first.who !== 'hero' && (!/^c\d/.test(first.who) || first.t === 'stun');
 
 // Plays full rounds, up to and including the last enemy's beat.
 const playRounds = (battle, rounds) => {
@@ -87,7 +88,7 @@ const near = (actual, expected, message) =>
 // Rebuilds the state from nothing but the starting state and the events, the way the UI does.
 function applyEvent(state, e) {
   const unit = (who) =>
-    who === 'hero' ? state.hero : who === 'companion' ? state.companion : state.enemies.find((x) => x.uid === who);
+    (who === 'hero' ? state.hero : [...state.party, ...state.enemies].find((x) => x.uid === who));
 
   const setHealth = (to, source) => {
     const target = unit(to);
@@ -107,7 +108,16 @@ function applyEvent(state, e) {
       for (const [uid, intent] of Object.entries(e.intents)) unit(uid).intent = intent;
     },
     hit: () => setHealth(e.to, e.kind),
-    reflect: () => setHealth(e.to),
+    reflect: () => setHealth(e.to, 'thorns'),
+    blast: () => setHealth(e.to),
+    stingTick() {
+      setHealth(e.to);
+      state.hero.sting = e.stacks;
+    },
+    sting: () => (state.hero.sting = e.stacks),
+    guard: () => (unit(e.who).guard = e.on),
+    crack: () => (unit(e.who).ice = e.left),
+    trait: () => e.rage && (unit(e.who).rage = e.rage),
     explode: () => setHealth(e.to, 'explode'),
     burnTick() {
       setHealth(e.to, 'burn');
@@ -134,7 +144,7 @@ function applyEvent(state, e) {
     },
     confiscate: () => (state.confiscated = e.stampId),
     restore: () => (state.confiscated = null),
-    debuff: () => (state.hero.atkDebuff = e.stacks),
+    debuff: () => (e.to === 'foes' ? (state.stink = e.stacks) : (state.hero.atkDebuff = e.stacks)),
     revive: () => (unit(e.who).hp = e.hp),
     death() {
       if (e.who !== 'hero') unit(e.who).alive = false;
@@ -164,7 +174,7 @@ function assertSane(state) {
   }
 }
 
-// A random but legal fight: any chapter, day, stamps, companion and gear.
+// A random but legal fight: any chapter, day, carrier, stamps, party and gear.
 function randomSetup(seed) {
   const rng = createRng(hashSeed(`battle ${seed}`));
   const chapterId = rng.int(1, 4);
@@ -178,11 +188,14 @@ function randomSetup(seed) {
     id: rng.pick(Object.values(GEAR).filter((g) => g.slot === slot)).id,
     stars: rng.int(1, 5),
   }));
-  const stats = computeHeroStats({ level: rng.int(1, 10), upgrades: { boots: rng.int(0, 5), arm: rng.int(0, 5) }, gear, stamps });
+  const carrier = rng.pick(Object.keys(CARRIERS));
+  const stats = computeHeroStats({ base: CARRIERS[carrier].base, level: rng.int(1, 10), upgrades: { boots: rng.int(0, 5), arm: rng.int(0, 5) }, gear, stamps });
   return {
     hero: { ...stats, hp: Math.ceil(stats.maxHp * (0.3 + rng.next() * 0.7)) },
     stamps,
-    companion: rng.pick([null, ...Object.keys(COMPANIONS)]),
+    carrier,
+    party: rng.shuffle(Object.keys(COMPANIONS)).slice(0, rng.int(0, 2)),
+    extras: battleExtras({ carrier, gear }),
     enemies,
     isBoss: role === 'boss',
     autoPlayDead: rng.chance(0.4),
@@ -232,9 +245,10 @@ describe('rng', () => {
 });
 
 describe('data', () => {
-  it('has 30 stamps, five per family, with the agreed rarities', () => {
-    assert.equal(STAMPS.length, 30);
-    assert.deepEqual(new Set(Object.values(familyCounts(STAMPS))), new Set([5]));
+  it('has 36 stamps, six per family, one of them behind a goal, with the agreed rarities', () => {
+    assert.equal(STAMPS.length, 36);
+    assert.deepEqual(new Set(Object.values(familyCounts(STAMPS))), new Set([6]));
+    assert.deepEqual(new Set(Object.values(familyCounts(STAMPS.filter((s) => s.unlock)))), new Set([1]));
     const byRarity = Object.groupBy(STAMPS, (s) => s.rarity);
     assert.equal(byRarity.golden.length, 6);
     assert.deepEqual(Object.values(RARITIES).map((r) => r.weight), [68, 27, 5]);
@@ -248,31 +262,37 @@ describe('data', () => {
       bulkmail: ['2 letters', '3 letters', '4 letters'],
       window: ['+10%', '+20%', '+30%'],
       mailstorm: [['3rd', '8 letters'], ['3rd', '10 letters'], ['3rd', '12 letters']],
-      doubleknock: ['+12%', '+20%', '+28%'],
-      rushhour: ['+25%', '+45%', '+65%'],
-      seconddelivery: ['+35%', '+70%', '+105%'],
-      signature: ['+50%', '+100%', '+150%'],
-      sameday: ['30% full', '40% full', '50% full'],
-      corners: ['+8%', '+14%', '+20%'],
-      roughly: ['+30%', '+55%', '+80%'],
+      doubleknock: ['+16%', '+28%', '+40%'],
+      rushhour: ['+40%', '+75%', '+110%'],
+      seconddelivery: ['+60%', '+120%', '+180%'],
+      signature: ['+70%', '+130%', '+190%'],
+      sameday: ['35% full', '45% full', '55% full'],
+      corners: ['+12%', '+20%', '+28%'],
+      roughly: ['+50%', '+90%', '+130%'],
       glass: [['+30%', '-15%'], ['+50%', '-15%'], ['+70%', '-15%']],
       thissideup: ['+100%', '+175%', '+250%'],
-      shatter: ['40%', '60%', '80%'],
-      bubblewrap: ['12%', '20%', '28%'],
-      soup: ['2%', '3.5%', '5%'],
-      cardboard: [['+5 defence', '+8%'], ['+9 defence', '+14%'], ['+13 defence', '+20%']],
-      moneyback: ['8%', '13%', '18%'],
-      coverage: [['4th', '15%', '+25%'], ['4th', '20%', '+25%'], ['4th', '25%', '+25%']],
+      shatter: ['50%', '75%', '100%'],
+      bubblewrap: ['8%', '13%', '18%'],
+      soup: ['0.8%', '1.3%', '1.8%'],
+      cardboard: [['+3 defence', '+5%'], ['+5 defence', '+8%'], ['+7 defence', '+11%']],
+      moneyback: ['4%', '6.5%', '9%'],
+      coverage: [['4th', '8%', '+25%'], ['4th', '12%', '+25%'], ['4th', '16%', '+25%']],
       drippy: ['1 burn', '2 burn', '3 burn'],
       wick: ['+35%', '+70%', '+105%'],
       museum: ['8%', '14%', '20%'],
       flammable: ['2 burn', '4 burn', '6 burn'],
       royalseal: ['150%', '225%', '300%'],
-      stagefright: ['10%', '16%', '22%'],
-      returned: ['+12%', '+20%', '+28%'],
-      postmortem: ['+100%', '+170%', '+240%'],
-      extrastiff: ['every 3 rounds', 'every 3 rounds', 'every 2 rounds'],
+      stagefright: ['8%', '13%', '18%'],
+      returned: ['+16%', '+28%', '+40%'],
+      postmortem: ['+130%', '+210%', '+290%'],
+      extrastiff: [['1 more', 'every 3 rounds'], ['2 more', 'every 3 rounds'], ['2 more', 'every 2 rounds']],
       certified: ['30%', '45%', '60%'],
+      chainletter: ['20%', '32%', '44%'],
+      tracked: ['extra 15%', 'extra 25%', 'extra 35%'],
+      fingers: [['+40%', '35%'], ['+70%', '35%'], ['+100%', '35%']],
+      postagedue: ['25%', '45%', '65%'],
+      warmhands: ['1%', '1.5%', '2%'],
+      ghostwriter: ['6 letters', '10 letters', '14 letters'],
     };
     assert.deepEqual(Object.keys(expected).toSorted(), STAMPS.map((s) => s.id).toSorted());
     for (const [id, ranks] of Object.entries(expected)) {
@@ -284,11 +304,11 @@ describe('data', () => {
     }
   });
 
-  it('has 15 enemies, 4 companions and 9 pieces of gear with texts', () => {
-    assert.equal(Object.keys(ENEMIES).length, 15);
+  it('has 27 enemies, 8 companions, 3 carriers and 18 pieces of gear with texts', () => {
+    assert.equal(Object.keys(ENEMIES).length, 27);
     for (const chapter of [1, 2, 3]) {
       const roles = Object.values(ENEMIES).filter((e) => e.chapter === chapter).map((e) => e.role);
-      assert.deepEqual(roles.toSorted(), ['boss', 'common', 'common', 'common', 'elite']);
+      assert.deepEqual(roles.toSorted(), ['boss', 'boss', 'common', 'common', 'common', 'common', 'common', 'elite', 'elite']);
     }
     for (const e of Object.values(ENEMIES)) {
       assert.ok(e.traitText.length > 10 && !/undefined|NaN/.test(e.traitText), e.traitText);
@@ -298,8 +318,13 @@ describe('data', () => {
       assert.ok(makeEnemy(e.id, 9, 1, { count: 3 }).hp < makeEnemy(e.id, 9, 1).hp);
       assert.ok(makeEnemy(e.id, 9, 1, { hp: 1.5, atk: 1.5 }).atk > makeEnemy(e.id, 9, 1).atk);
     }
-    assert.deepEqual(Object.keys(COMPANIONS), ['snail', 'hedgehog', 'moth', 'mole']);
-    assert.equal(Object.keys(GEAR).length, 9);
+    assert.equal(Object.keys(COMPANIONS).length, 8);
+    for (const c of [...Object.values(COMPANIONS).map((x) => x.ability), ...Object.values(CARRIERS).flatMap((x) => [x.about, x.perk, x.trick.text])]) {
+      assert.ok(c.length > 10 && c.length <= 150 && !/undefined|NaN|\d\.\d{3}/.test(c), c);
+    }
+    assert.deepEqual(Object.keys(CARRIERS), ['possum', 'armadillo', 'pigeon']);
+    assert.equal(Object.keys(GEAR).length, 18);
+    for (const slot of GEAR_SLOTS) assert.equal(Object.values(GEAR).filter((g) => g.slot === slot).length, 6);
     for (const g of Object.values(GEAR)) assert.ok(GEAR_SLOTS.includes(g.slot) && !/undefined|NaN/.test(g.desc(3)));
   });
 
@@ -325,9 +350,9 @@ describe('computeHeroStats', () => {
       stamps: own(['glass', 2], ['cardboard', 1]),
       runMods: { hpPct: -0.2, atkPct: 0.08, defPct: 0.1, napFights: 3 },
     });
-    assert.equal(stats.maxHp, Math.round(120 * (1 + 0.3 + 0.1) * (1 - 0.15 + 0.08) * 0.8));
+    assert.equal(stats.maxHp, Math.round(120 * (1 + 0.3 + 0.1) * (1 - 0.15 + 0.05) * 0.8));
     near(stats.atk, Math.round(14 * (1 + 0.25 + 0.2 + 0.06) * 1.5 * 1.08 * 10) / 10);
-    near(stats.def, Math.round((4 + 3 + 3 + 5) * 1.1 * 10) / 10);
+    near(stats.def, Math.round((4 + 3 + 3 + 3) * 1.1 * 10) / 10);
     near(stats.playDeadHeal, 0.03);
   });
 });
@@ -344,13 +369,13 @@ describe('damage and beats', () => {
   });
 
   it('resolves round, hero, companion, enemies in order and skips the dead', () => {
-    const battle = fight({ companion: 'snail', enemies: [dummy({ hp: 50, maxHp: 50 }), dummy(), dummy()] });
+    const battle = fight({ party: ['snail'], enemies: [dummy({ hp: 50, maxHp: 50 }), dummy(), dummy()] });
     const actors = [];
     for (let i = 0; i < 9; i++) {
       const events = battle.next();
       actors.push(events[0].t === 'round' ? 'round' : events[0].who);
     }
-    assert.deepEqual(actors, ['round', 'hero', 'companion', 'e1', 'e2', 'round', 'hero', 'companion', 'e1']);
+    assert.deepEqual(actors, ['round', 'hero', 'c0', 'e1', 'e2', 'round', 'hero', 'c0', 'e1']);
   });
 
   it('builds zip and spends it on a Special Delivery that reaches everyone', () => {
@@ -651,10 +676,10 @@ describe('stamps, at every rank', () => {
   });
 
   test('Extra Stiff', () => {
-    eachRank('extrastiff', (every, rank) => {
+    eachRank('extrastiff', ({ more, every }, rank) => {
       const battle = fight({ stamps: own(['extrastiff', rank]) });
-      assert.equal(battle.state.hero.charges, 2);
-      assert.equal(battle.state.hero.maxCharges, 3);
+      assert.equal(battle.state.hero.charges, 1 + more);
+      assert.equal(battle.state.hero.maxCharges, 2 + more);
       battle.playDead();
       const events = runUntil(battle, (e) => e.t === 'charge');
       assert.equal(of(events, 'round').at(-1).n, every);
@@ -685,10 +710,10 @@ describe('set bonuses', () => {
 
   it('gives the plain stat bonuses', () => {
     const stats = (...ids) => computeHeroStats({ stamps: own(...ids) });
-    near(stats('rushhour', 'signature').combo, 0.15);
-    near(stats('thissideup', 'roughly').crit, 0.13);
-    near(stats('thissideup', 'roughly', 'shatter', 'corners').critDmg, 1.6 + 0.3 + 0.5);
-    assert.equal(stats('soup', 'moneyback').maxHp, 132);
+    near(stats('rushhour', 'signature').combo, 0.2);
+    near(stats('thissideup', 'roughly').crit, 0.15);
+    near(stats('thissideup', 'roughly', 'shatter', 'corners').critDmg, 1.6 + 0.5 + 0.5);
+    assert.equal(stats('soup', 'moneyback').maxHp, 127);
     near(stats('papercut', 'tailwind', 'window', 'bulkmail').letterDmg, 0.3 + 0.5);
   });
 
@@ -703,9 +728,9 @@ describe('set bonuses', () => {
     assert.equal(fight({ stamps: own('rushhour', 'signature', 'doubleknock', 'seconddelivery') }).state.hero.zip, 50);
   });
 
-  it('Insured 4 cuts damage taken by 12%', () => {
+  it('Insured 4 cuts damage taken by 8%', () => {
     const battle = fight({ stamps: own('soup', 'moneyback', 'bubblewrap', 'coverage'), enemies: [dummy({ atk: 100 })] });
-    assert.equal(of(playRounds(battle, 1), 'hit', { to: 'hero' })[0].dmg, 88);
+    assert.equal(of(playRounds(battle, 1), 'hit', { to: 'hero' })[0].dmg, 92);
   });
 
   it('Hot Wax 2 adds burn, Hot Wax 4 ticks twice for one stack', () => {
@@ -789,7 +814,9 @@ describe('Play Dead', () => {
     const battle = fight();
     const charges = of(playRounds(battle, 13), 'charge');
     assert.deepEqual(charges, [{ t: 'charge', value: 2, max: 2 }]);
-    assert.equal(fight({ bonusCharges: 5 }).state.hero.charges, 2);
+    assert.equal(fight({ bonusCharges: 1 }).state.hero.charges, 2);
+    const packed = fight({ bonusCharges: 1, stamps: own('stagefright', 'returned') }).state.hero;
+    assert.deepEqual([packed.charges, packed.maxCharges], [3, 3], 'a nap always gives something');
     battle.playDead();
     assert.equal(of(playRounds(battle, 16), 'charge').at(-1).value, 2);
   });
@@ -832,6 +859,7 @@ describe('enemy traits', () => {
     const schedule = {
       chompbox: 3, hedgefund: 4, doghouse: 3, binsworth: 3, puddle: 4,
       luggage: 3, bathilda: 4, sledgoat: 4, yak: 2, undeliverable: 3,
+      gnome: 4, bin: 4, mower: 3, tibbs: 3, clam: 3, heron: 3, inkwell: 3, coldcase: 4, caroler: 4, walrus: 3, glacier: 2,
     };
     for (const id of Object.keys(ENEMIES)) {
       const battle = real(id);
@@ -841,7 +869,8 @@ describe('enemy traits', () => {
       assert.deepEqual(roundsWith(events, (e) => e.t === 'act' && e.kind === 'heavy'), expected, id);
       assert.deepEqual(roundsWith(events, (e) => e.t === 'telegraph'), expected, id);
       for (const hit of of(events, 'hit', { kind: 'heavy' })) {
-        assert.equal(hit.dmg, { boss: 28, elite: 24, common: 24 }[ENEMIES[id].role] + (id === 'bathilda' ? 6 : 0));
+        const usual = { boss: 28, elite: 24, common: 24 }[ENEMIES[id].role];
+        if (id !== 'gnome') assert.equal(hit.dmg, { bathilda: 34, glacier: 25 }[id] ?? usual, id);
       }
     }
   });
@@ -880,8 +909,8 @@ describe('enemy traits', () => {
     // Taken in round 2, missing in rounds 3 and 4, back for the Special Delivery in round 5.
     assert.deepEqual(hits, [130, 130, 100, 100, 390]);
     assert.ok(battle.state.hero.maxHp === 850, 'max HP never jumps mid-fight');
-    // Crit chance: 5% + 8% stamp + 8% set, then 5% + 8% while the set is broken.
-    assert.ok(rng.asked.includes(0.21) && rng.asked.includes(0.13));
+    // Crit chance: 5% + 12% stamp + 10% set, then 5% + 12% while the set is broken.
+    assert.ok(rng.asked.includes(0.27) && rng.asked.includes(0.17));
   });
 
   it('Inspector Binsworth just attacks if there is nothing to confiscate', () => {
@@ -921,10 +950,10 @@ describe('enemy traits', () => {
     assert.equal(of(events, 'shield')[0].amount, 12000);
   });
 
-  it('Snow Grump chills the companion every other turn', () => {
-    const events = playRounds(real('snowgrump', { companion: 'snail' }), 6);
-    assert.deepEqual(roundsWith(events, (e) => e.t === 'stun' && e.who === 'companion'), [2, 4, 6]);
-    assert.deepEqual(roundsWith(events, (e) => e.t === 'skip' && e.who === 'companion'), [3, 5]);
+  it('Snow Grump chills a companion every other turn', () => {
+    const events = playRounds(real('snowgrump', { party: ['snail'] }), 6);
+    assert.deepEqual(roundsWith(events, (e) => e.t === 'stun' && e.who === 'c0'), [2, 4, 6]);
+    assert.deepEqual(roundsWith(events, (e) => e.t === 'skip' && e.who === 'c0'), [3, 5]);
     assert.equal(of(events, 'skip')[0].reason, 'chill');
     assert.equal(of(playRounds(real('snowgrump'), 4), 'hit', { to: 'hero' }).length, 4, 'attacks if there is no companion');
   });
@@ -945,7 +974,7 @@ describe('enemy traits', () => {
   it('The Undeliverable returns once, stronger, and curses healing', () => {
     const battle = real('undeliverable', { stamps: own('soup'), hp: 500, spec: { hp: 50, maxHp: 1000, atk: 100 } });
     const events = [battle.next(), battle.next(), battle.next()].flat();
-    assert.equal(of(events, 'heal', { to: 'hero' })[0].amount, 12, '2% of 1000, less 40%');
+    assert.equal(of(events, 'heal', { to: 'hero' })[0].amount, 5, '0.8% of 1000, less 40%');
     assert.deepEqual(of(events, 'revive'), [{ t: 'revive', who: 'e0', hp: 400 }]);
     assert.equal(of(events, 'death').length, 0);
     assert.equal(of(events, 'hit', { to: 'hero' })[0].dmg, 125);
@@ -955,11 +984,11 @@ describe('enemy traits', () => {
 });
 
 describe('companions', () => {
-  const withCompanion = (companion, extra) => fight({ companion, ...extra });
+  const withCompanion = (id, extra) => fight({ party: [id], ...extra });
 
   it('snail hits and shields every 3rd round', () => {
     const events = playRounds(withCompanion('snail'), 6);
-    assert.ok(of(events, 'hit', { who: 'companion' }).every((e) => e.dmg === 25));
+    assert.ok(of(events, 'hit', { who: 'c0' }).every((e) => e.dmg === 25));
     assert.deepEqual(of(events, 'shield').map((e) => e.amount), [100, 100]);
   });
 
@@ -971,11 +1000,11 @@ describe('companions', () => {
   it('moth adds one burn', () => {
     const battle = withCompanion('moth');
     const events = playRounds(battle, 1);
-    assert.equal(of(events, 'hit', { who: 'companion' })[0].dmg, 20);
+    assert.equal(of(events, 'hit', { who: 'c0' })[0].dmg, 20);
     assert.equal(battle.state.enemies[0].burn, 1);
   });
 
-  it('mole stuns every 4th round, bosses every 5th and never on a heavy turn', () => {
+  it('mole stuns every 5th round, bosses every 7th and never on a heavy turn', () => {
     const stunsIn = (setup) => {
       const rounds = [];
       const battle = withCompanion('mole', setup);
@@ -983,8 +1012,8 @@ describe('companions', () => {
       return rounds;
     };
     const base = { ...PLAIN, maxHp: 1e6 };
-    assert.deepEqual(stunsIn({ base }), [4, 8, 12]);
-    assert.deepEqual(stunsIn({ base, isBoss: true, enemies: [dummy({ role: 'boss', heavyEvery: 3 })] }), [5, 10]);
+    assert.deepEqual(stunsIn({ base }), [5, 10, 15]);
+    assert.deepEqual(stunsIn({ base, isBoss: true, enemies: [dummy({ role: 'boss', heavyEvery: 4 })] }), [7, 14]);
     assert.equal(COMPANIONS.mole.coinPct, 0.15);
   });
 
@@ -992,6 +1021,246 @@ describe('companions', () => {
     const battle = withCompanion('mole');
     const events = playRounds(battle, 5);
     assert.equal(of(events, 'hit', { to: 'hero' }).length, 4);
+  });
+});
+
+describe('the newer companions', () => {
+  const roundsOf = (events, fits) => {
+    let n = 0;
+    return [...new Set(events.flatMap((e) => { if (e.t === 'round') n = e.n; return fits(e) ? [n] : []; }))];
+  };
+
+  it('two of them act in order, each on its own beat', () => {
+    const battle = fight({ party: ['hedgehog', 'snail'] });
+    const actors = [];
+    for (let i = 0; i < 5; i++) actors.push(battle.next().find((e) => e.t === 'act' || e.t === 'round').who ?? 'round');
+    assert.deepEqual(actors, ['round', 'hero', 'c0', 'c1', 'e0']);
+  });
+
+  it('Snow Grump chills only one of two', () => {
+    const spec = { ...makeEnemy('snowgrump', 1, 1), hp: 1e5, maxHp: 1e5 };
+    const events = playRounds(fight({ party: ['snail', 'moth'], enemies: [spec] }), 3);
+    assert.equal(of(events, 'stun').length, 1);
+    assert.equal(of(events, 'skip', { reason: 'chill' }).length, 1);
+  });
+
+  it('Poppy heals every 4th round', () => {
+    const events = playRounds(fight({ party: ['frog'], hp: 100, enemies: [dummy({ atk: 1 })] }), 4);
+    assert.deepEqual(of(events, 'heal', { source: 'companion' }).map((e) => e.amount), [50]);
+  });
+
+  it('Dot fills the zip', () => {
+    const alone = playRounds(fight(), 1);
+    const events = playRounds(fight({ party: ['ladybird'] }), 1);
+    assert.equal(of(events, 'zip').at(-1).value - of(alone, 'zip').at(-1).value, 12);
+  });
+
+  it('Clawdia slams the healthiest enemy every 2nd round', () => {
+    const events = playRounds(fight({ party: ['crab'], enemies: [dummy({ hp: 5e5 }), dummy()] }), 4);
+    assert.deepEqual(roundsOf(events, (e) => e.t === 'hit' && e.who === 'c0'), [2, 4]);
+    assert.ok(of(events, 'hit', { who: 'c0' }).every((e) => e.to === 'e1' && e.dmg === 95));
+  });
+
+  it('Sid lowers every enemy attack step by step, up to 15%', () => {
+    const events = playRounds(fight({ party: ['skunk'], enemies: [dummy({ atk: 100 })] }), 8);
+    assert.deepEqual(of(events, 'hit', { to: 'hero' }).map((e) => e.dmg), [97, 94, 91, 88, 85, 85, 85, 85]);
+    assert.equal(of(events, 'debuff', { to: 'foes' }).length, 5);
+  });
+});
+
+describe('the newer enemies', () => {
+  const real = (id, setup = {}) => {
+    const spec = { ...makeEnemy(id, 1, 1), hp: 1e5, maxHp: 1e5, atk: 100, def: 0, ...setup.spec };
+    return fight({ base: { ...PLAIN, maxHp: 1e5 }, isBoss: spec.role === 'boss', ...setup, enemies: [spec, ...(setup.others ?? [])] });
+  };
+  const taken = (events) => of(events, 'hit', { to: 'hero' }).map((e) => e.dmg);
+
+  it('Gnome Owner hits 10% harder after each turn', () => {
+    assert.deepEqual(taken(playRounds(real('gnome'), 3)), [100, 110, 120]);
+  });
+
+  it('Wheelie Ben bursts once when he falls, and never kills', () => {
+    const events = finish(real('bin', { spec: { hp: 50 } }));
+    assert.deepEqual(events.map((e) => e.t).filter((t) => ['death', 'blast', 'end'].includes(t)), ['death', 'blast', 'end']);
+    assert.equal(of(events, 'blast')[0].dmg, 100);
+    const weak = finish(real('bin', { hp: 5, spec: { hp: 50 } }));
+    assert.equal(of(weak, 'blast')[0].hp, 1);
+    assert.equal(weak.at(-1).result, 'win');
+  });
+
+  it('Morris cuts through shields, others do not', () => {
+    const [round] = [playRounds(real('mower', { stamps: own('bubblewrap') }), 1)];
+    const hit = of(round, 'hit', { to: 'hero' })[0];
+    assert.equal(hit.blocked, 0);
+    assert.ok(hit.shield > 0);
+    assert.ok(of(playRounds(real('gnome', { stamps: own('bubblewrap') }), 1), 'hit', { to: 'hero' })[0].blocked > 0);
+  });
+
+  it('Chairwoman Tibbs empties the zip, Postmistress Inkwell takes a use', () => {
+    const battle = real('tibbs');
+    playRounds(battle, 2);
+    assert.equal(battle.state.hero.zip, 0);
+    const ink = real('inkwell');
+    const events = playRounds(ink, 2);
+    assert.equal(of(events, 'trait')[0].text, 'Inked');
+    assert.equal(ink.state.hero.charges, 0);
+    assert.equal(of(playRounds(ink, 3), 'hit', { kind: 'multi' }).length, 0, 'round 3 is a heavy');
+  });
+
+  it('Aunt Nettle leaves stings that hurt and fade', () => {
+    const events = playRounds(real('nettle'), 4);
+    assert.deepEqual(of(events, 'sting').map((e) => e.stacks), [2, 3, 4, 5]);
+    assert.deepEqual(of(events, 'stingTick').map((e) => [e.dmg, e.stacks]), [[18, 1], [27, 2], [36, 3]]);
+  });
+
+  it('stings can finish you, and then nothing else happens', () => {
+    const battle = real('nettle', { hp: 105, stamps: own('flammable'), spec: { hp: 130 } });
+    const events = finish(battle);
+    assert.deepEqual(events.slice(-3).map((e) => e.t), ['stingTick', 'death', 'end']);
+    assert.equal(events.at(-1).result, 'lose');
+    assert.ok(battle.state.enemies[0].alive);
+  });
+
+  it('Registered Clam takes 60% less damage every 2nd round', () => {
+    const events = playRounds(real('clam'), 4);
+    assert.deepEqual(of(events, 'hit', { who: 'hero' }).map((e) => e.dmg), [100, 40, 100, 40]);
+  });
+
+  it('Heron, Esquire ignores crits', () => {
+    const events = playRounds(real('heron', { base: { ...PLAIN, crit: 1, maxHp: 1e5 } }), 1);
+    assert.deepEqual(of(events, 'hit', { who: 'hero' }).map((e) => [e.dmg, e.crit]), [[100, false]]);
+    assert.equal(of(events, 'trait')[0].text, 'Objection');
+  });
+
+  it('Cold Case halves the first four hits', () => {
+    const events = playRounds(real('coldcase', { stamps: own('papercut') }), 3);
+    assert.deepEqual(of(events, 'hit', { who: 'hero' }).map((e) => e.dmg), [50, 15, 50, 15, 100, 30]);
+    assert.deepEqual(of(events, 'crack').map((e) => e.left), [3, 2, 1, 0]);
+  });
+
+  it('Carol makes the others hit harder while she stands', () => {
+    const events = playRounds(real('caroler', { others: [dummy({ atk: 100 })] }), 1);
+    assert.deepEqual(taken(events), [100, 125]);
+    assert.equal(of(events, 'trait').length, 1);
+    assert.equal(of(playRounds(real('caroler'), 1), 'trait').length, 0, 'nobody to sing for');
+    const alone = real('caroler', { spec: { hp: 50 }, others: [dummy({ atk: 100 })] });
+    assert.deepEqual(taken(playRounds(alone, 1)), [100]);
+  });
+
+  it('Major Tusk misses but is never fooled', () => {
+    const battle = real('walrus', { autoPlayDead: true, rng: calmRng((p) => p >= 0.65) });
+    const events = playRounds(battle, 3);
+    assert.equal(of(events, 'miss', { reason: 'playdead' }).length, 1);
+    assert.equal(of(events, 'fooled').length, 0);
+    assert.equal(battle.state.stats.fooledCount, 0);
+  });
+
+  it('Grandfather Glacier moves every 2nd round, always heavily', () => {
+    const events = playRounds(real('glacier'), 4);
+    assert.deepEqual(of(events, 'hit', { to: 'hero' }).map((e) => e.kind), ['heavy', 'heavy']);
+    assert.equal(of(events, 'skip', { reason: 'slow' }).length, 2);
+  });
+});
+
+describe('carriers', () => {
+  const heavy = dummy({ atk: 100, heavyEvery: 1 });
+  const play = (carrier, setup = {}) => {
+    const battle = fight({ carrier, enemies: [heavy], ...setup });
+    battle.next();
+    const events = battle.playDead();
+    return { battle, events: [...events, ...playRounds(battle, 1)] };
+  };
+
+  it('every trick makes a heavy hit miss and fools the enemy', () => {
+    for (const id of Object.keys(CARRIERS)) {
+      const { events } = play(id);
+      assert.equal(of(events, 'fooled').length, 1, id);
+      assert.equal(of(events, 'hit', { to: 'hero' }).length, 0, id);
+    }
+  });
+
+  it('the possum heals, Roland gets a shield and hits back, Coolidge fills the zip', () => {
+    assert.equal(of(play('possum', { hp: 500 }).events, 'heal')[0].amount, 40);
+    const curled = play('armadillo').events;
+    assert.equal(of(curled, 'shield')[0].amount, 60);
+    assert.equal(of(curled, 'hit', { kind: 'bounce' })[0].dmg, 150, 'your attack, on a fooled enemy');
+    assert.equal(of(play('pigeon').events, 'zip')[0].value, 35);
+  });
+
+  it('normal hits do half, or miss Coolidge completely', () => {
+    const enemies = [dummy({ atk: 100 })];
+    assert.deepEqual(of(play('possum', { enemies }).events, 'hit', { to: 'hero' }).map((e) => e.dmg), [50]);
+    const { events } = play('pigeon', { enemies });
+    assert.equal(of(events, 'hit', { to: 'hero' }).length, 0);
+    assert.equal(of(events, 'fooled').length, 0, 'only heavy hits fool');
+  });
+
+  it('Coolidge tosses a letter with every attack', () => {
+    const events = playRounds(fight({ carrier: 'pigeon', extras: battleExtras({ carrier: 'pigeon' }) }), 1);
+    assert.equal(of(events, 'hit', { kind: 'letter' }).length, 1);
+  });
+
+  it('has a full set of poses, and texts with the right name for the button', () => {
+    assert.equal(CARRIER_POSES.length, 5);
+    assert.equal(forCarrier('Press Play Dead.', 'pigeon'), 'Press Fly Up.');
+    assert.equal(forCarrier('Press Play Dead.'), 'Press Play Dead.');
+  });
+});
+
+describe('the newer stamps and gear', () => {
+  it('Chain Letter brings more letters, three times as many at most', () => {
+    const count = (rng) => of(playRounds(fight({ stamps: own('bulkmail', 'chainletter'), rng }), 1), 'act', { kind: 'letter' })
+      .map((e) => e.count);
+    assert.deepEqual(count(calmRng()), [2, 1]); // and one from owning two of the family
+    assert.deepEqual(count(calmRng((p) => p > 0)), [6, 3]);
+  });
+
+  it('Tracked Parcel fills the zip on combos', () => {
+    const base = { ...PLAIN, combo: 1 };
+    const zip = (stamps) => of(playRounds(fight({ base, stamps }), 1), 'zip').map((e) => e.value);
+    assert.equal(zip(own('tracked'))[1] - zip([])[1], 15);
+  });
+
+  it('Mind Your Fingers works below 35% health', () => {
+    eachRank('fingers', (value, rank) => {
+      const hit = (hp) => of(playRounds(fight({ stamps: own(['fingers', rank]), enemies: [dummy({ hp })] }), 1), 'hit', { who: 'hero' })[0].dmg;
+      assert.equal(hit(3.4e5), Math.round(100 * (1 + value)));
+      assert.equal(hit(3.6e5), 100);
+    });
+  });
+
+  it('Postage Due returns damage and can win the fight', () => {
+    const events = playRounds(fight({ stamps: own('postagedue'), enemies: [dummy({ atk: 100 })] }), 1);
+    assert.deepEqual(of(events, 'reflect').map((e) => [e.to, e.dmg]), [['e0', 25]]);
+    const last = finish(fight({ stamps: own('postagedue'), enemies: [dummy({ atk: 100, hp: 110 })] }));
+    assert.equal(last.at(-1).result, 'win');
+  });
+
+  it('Warm Hands heals per burning enemy', () => {
+    const events = playRounds(fight({ stamps: own('warmhands', 'flammable'), hp: 500, enemies: [dummy(), dummy(), dummy()] }), 1);
+    assert.equal(of(events, 'heal', { source: 'warmhands' })[0].amount, 30);
+  });
+
+  it('Ghost Writer tosses letters when you play dead, which can end the fight', () => {
+    const battle = fight({ stamps: own('ghostwriter') });
+    battle.next();
+    assert.equal(of(battle.playDead(), 'hit', { kind: 'letter' }).length, 6);
+    const won = fight({ stamps: own('ghostwriter'), enemies: [dummy({ hp: 60 })] });
+    won.next();
+    assert.equal(won.playDead().at(-1).t, 'end');
+    assert.deepEqual(won.next(), []);
+  });
+
+  it('gear effects outside the stats reach the fight', () => {
+    const extras = (id, stars = 5) => battleExtras({ gear: [{ id, stars }] });
+    const run = (id, setup = {}) => playRounds(fight({ extras: extras(id), enemies: [dummy({ atk: 100 })], ...setup }), 1);
+    assert.equal(of(run('helmet'), 'hit', { to: 'hero' })[0].dmg, 90);
+    assert.equal(of(run('partyhat', { party: ['snail'] }), 'hit', { who: 'c0' })[0].dmg, 40);
+    assert.equal(of(run('nightcap'), 'shield')[0].amount, 150);
+    assert.equal(of(run('thermos', { hp: 500 }), 'heal')[0].amount, 25);
+    assert.equal(of(run('stopwatch'), 'zip')[0].value, 65);
+    assert.deepEqual(extras('cone'), {}, 'plain stats are not counted twice');
+    assert.deepEqual(extras('strongbox'), {});
   });
 });
 
@@ -1022,7 +1291,7 @@ describe('any battle', () => {
     }
     const everyEvent = [
       'round', 'telegraph', 'act', 'hit', 'miss', 'burn', 'burnTick', 'explode', 'heal', 'shield', 'zip', 'charge',
-      'playdead', 'fooled', 'unfooled', 'stun', 'skip', 'confiscate', 'restore', 'debuff', 'reflect', 'revive', 'death', 'end',
+      'trait', 'blast', 'sting', 'stingTick', 'guard', 'crack', 'playdead', 'fooled', 'unfooled', 'stun', 'skip', 'confiscate', 'restore', 'debuff', 'reflect', 'revive', 'death', 'end',
     ];
     assert.deepEqual([...seen].toSorted(), everyEvent.toSorted());
   });

@@ -1,4 +1,5 @@
 // Chapters, how their routes are laid out, and which enemies live there.
+// The first boss of a list guards the route until it is delivered once; after that any of them may turn up.
 
 export const CHAPTERS = [
   {
@@ -7,9 +8,9 @@ export const CHAPTERS = [
     bg: 'bg_lane',
     night: false,
     tagline: 'Pleasant hedges. Hostile mailboxes.',
-    commons: ['chompbox', 'hedgefund', 'sprinkler'],
-    elites: ['doghouse'],
-    bosses: ['binsworth'],
+    commons: ['chompbox', 'hedgefund', 'sprinkler', 'gnome', 'bin'],
+    elites: ['doghouse', 'mower'],
+    bosses: ['binsworth', 'tibbs'],
     endless: false,
   },
   {
@@ -18,9 +19,9 @@ export const CHAPTERS = [
     bg: 'bg_marsh',
     night: false,
     tagline: 'All mail arrives damp. This is considered normal.',
-    commons: ['brollybat', 'newtspaper', 'puddle'],
-    elites: ['luggage'],
-    bosses: ['bathilda'],
+    commons: ['brollybat', 'newtspaper', 'puddle', 'nettle', 'clam'],
+    elites: ['luggage', 'heron'],
+    bosses: ['bathilda', 'inkwell'],
     endless: false,
   },
   {
@@ -29,9 +30,9 @@ export const CHAPTERS = [
     bg: 'bg_frost',
     night: false,
     tagline: 'Delivery within 3 to 5 winters.',
-    commons: ['snowgrump', 'prickicle', 'sledgoat'],
-    elites: ['yak'],
-    bosses: ['undeliverable'],
+    commons: ['snowgrump', 'prickicle', 'sledgoat', 'coldcase', 'caroler'],
+    elites: ['yak', 'walrus'],
+    bosses: ['undeliverable', 'glacier'],
     endless: false,
   },
   {
@@ -41,12 +42,12 @@ export const CHAPTERS = [
     night: true,
     tagline: 'No last stop. Overtime is not paid, but it is noticed.',
     commons: [
-      'chompbox', 'hedgefund', 'sprinkler',
-      'brollybat', 'newtspaper', 'puddle',
-      'snowgrump', 'prickicle', 'sledgoat',
+      'chompbox', 'hedgefund', 'sprinkler', 'gnome', 'bin',
+      'brollybat', 'newtspaper', 'puddle', 'nettle', 'clam',
+      'snowgrump', 'prickicle', 'sledgoat', 'coldcase', 'caroler',
     ],
-    elites: ['doghouse', 'luggage', 'yak'],
-    bosses: ['binsworth', 'bathilda', 'undeliverable'],
+    elites: ['doghouse', 'mower', 'luggage', 'heron', 'yak', 'walrus'],
+    bosses: ['binsworth', 'tibbs', 'bathilda', 'inkwell', 'undeliverable', 'glacier'],
     endless: true,
   },
 ];
@@ -191,5 +192,5 @@ export const FIRST_DAY_LINES = {
 export const CLEAR_LINES = {
   1: 'Route complete. Sunny Lane has all of its mail and most of its hedges.',
   2: 'Route complete. The marsh has its letters. It has promised to dry them itself.',
-  3: 'Route complete. Even The Undeliverable has been delivered. The office has run out of forms for this.',
+  3: 'Route complete. The mountain has its mail. The office has run out of forms for this.',
 };

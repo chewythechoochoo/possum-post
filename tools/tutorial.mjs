@@ -46,7 +46,9 @@ while (Date.now() - t0 < 240000) {
     const at = await p.evaluate(() => {
       const next = document.querySelector('.guide__next'); if (next) { const r = next.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; }
       const hole = document.querySelector('.guide__hole')?.getBoundingClientRect(); if (!hole) return null;
-      const buttons = [...document.querySelectorAll('.column__screen button:not(:disabled), .column__layers button:not(:disabled)')].map((x) => x.getBoundingClientRect())
+      const buttons = [...document.querySelectorAll('.column__screen button:not(:disabled), .column__layers button:not(:disabled)')]
+        .filter((x) => { const r = x.getBoundingClientRect(); return x.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)); }) // not hidden behind a page
+        .map((x) => x.getBoundingClientRect())
         .filter((r) => r.width && r.x >= hole.x - 2 && r.right <= hole.right + 2 && r.y >= hole.y - 2 && r.bottom <= hole.bottom + 2);
       const r = buttons[0]; return r ? [r.x + r.width / 2, r.y + r.height / 2] : null;
     });

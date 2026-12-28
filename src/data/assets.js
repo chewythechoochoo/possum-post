@@ -1,8 +1,6 @@
 // Image lookup. Every key in docs/DESIGN.md section 8 maps to assets/img/<key>.webp.
 const BASE = 'assets/img/';
 
-export const HERO_POSES = ['idle', 'throw', 'dead', 'hurt', 'cheer'];
-
 export function img(key) {
   return `${BASE}${key}.webp`;
 }

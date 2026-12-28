@@ -1,6 +1,7 @@
-// Battle controls on the delivery sheet: zip meter, speed, Play Dead, and the stamps in use.
+// Battle controls on the delivery sheet: zip meter, speed, the carrier's button (Play Dead), and the stamps in use.
 
 import { h, fill, plural } from '../dom.js';
+import { CARRIERS } from '../../data/carriers.js';
 import { ENEMIES } from '../../data/enemies.js';
 import { pic, stampEl, stampLabel } from './parts.js';
 
@@ -14,6 +15,7 @@ function foesLine(enemies) {
 
 export function createFightPanel(app, battle) {
   const { run } = app;
+  const { img, trick } = CARRIERS[run.carrier];
 
   const round = h('span', { class: 'ticket__round num' }, 'Round 1');
   const names = h('span', { class: 'ticket__names' });
@@ -30,12 +32,12 @@ export function createFightPanel(app, battle) {
   const speedButtons = SPEEDS.map((n) => h('button', { class: 'speed__step num', 'aria-label': `Speed ${n} times`, onclick: () => app.setSpeed(n) }, `${n}x`));
   const speed = h('div', { class: 'speed', role: 'group', 'aria-label': 'Speed' }, speedButtons);
 
-  const deadLabel = h('span', { class: 'dead__label' }, 'Play Dead');
+  const deadLabel = h('span', { class: 'dead__label' }, trick.name);
   const deadHint = h('span', { class: 'dead__hint' });
   const charges = h('span', { class: 'dead__charges' });
   const uses = h('span', { class: 'dead__uses' });
   const dead = h('button', { class: 'dead', onclick: () => app.playDead() },
-    pic('hero_dead', 'dead__possum'),
+    pic(`${img}_dead`, 'dead__pic'),
     h('span', { class: 'dead__words' }, deadLabel, deadHint, h('span', { class: 'dead__row' }, charges, uses)));
   const deadSpot = h('div', { class: 'fight__dead' }, dead);
   const nothing = h('p', { class: 'fight__nothing' }, 'Nothing for you to press yet.');
@@ -74,7 +76,7 @@ export function createFightPanel(app, battle) {
       round.textContent = state.round ? `Round ${state.round}` : 'Fight';
       const front = state.enemies.find((e) => e.alive) ?? state.enemies[0];
       names.textContent = foesLine(state.enemies.filter((e) => e.alive).length ? state.enemies.filter((e) => e.alive) : state.enemies);
-      trait.textContent = ENEMIES[front.id].traitText;
+      trait.textContent = app.forCarrier(ENEMIES[front.id].traitText);
 
       const value = Math.min(100, Math.round(hero.zip));
       zip.style.setProperty('--zip', value / 100);
@@ -91,10 +93,10 @@ export function createFightPanel(app, battle) {
       dead.disabled = !battle.canPlayDead();
       dead.classList.toggle('dead--down', hero.playingDead);
       dead.classList.toggle('dead--now', danger && !dead.disabled);
-      deadLabel.textContent = hero.playingDead ? 'Very dead' : 'Play Dead';
-      if (hero.playingDead) deadHint.textContent = 'Do not blink.';
+      deadLabel.textContent = hero.playingDead ? trick.on : trick.name;
+      if (hero.playingDead) deadHint.textContent = trick.during;
       else if (hero.charges < 1) deadHint.textContent = 'One comes back every few rounds.';
-      else if (danger) deadHint.textContent = 'Heavy hit coming. Lie down.';
+      else if (danger) deadHint.textContent = `Heavy hit coming. ${trick.now}`;
       else deadHint.textContent = 'Save it for the red mark.';
       fill(charges, Array.from({ length: hero.maxCharges }, (_, i) => h('i', { class: i < hero.charges ? 'on' : '' })));
       uses.textContent = hero.charges ? `${plural(hero.charges, 'use')} left` : 'No uses left';

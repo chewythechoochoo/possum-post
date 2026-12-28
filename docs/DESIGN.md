@@ -30,6 +30,7 @@ No sarcasm at the player, no memes, no emoji, no exclamation-mark spam. Text lin
 
 | Area | Files |
 |---|---|
+| cast | `src/data/carriers.js`, `src/data/goals.js` |
 | battle | `src/core/rng.js`, `src/core/battle.js`, `src/data/stamps.js`, `src/data/enemies.js`, `src/data/companions.js`, `src/data/gear.js`, `tests/battle.test.mjs` |
 | run | `src/core/run.js`, `src/core/meta.js`, `src/data/events.js`, `src/data/chapters.js`, `src/data/upgrades.js`, `tests/run.test.mjs`, `tools/sim.mjs` |
 | stage | `src/ui/stage.js`, `src/ui/fx.js`, `src/audio/audio.js`, `css/stage.css`, `tools/stage-demo.html` |
@@ -65,43 +66,49 @@ After round 15 (25 for bosses) **overtime** begins: every enemy gains +20% ATK p
 - While playing dead: heavy attacks **miss** and the attacker is **fooled** (takes +50% damage until the end of the next round); normal attacks deal 50%. Using it always heals 4% max HP.
 - A setting "Auto Play Dead" uses it automatically on heavies with a 65% success rate, so the game stays playable hands-free. Manual play is better on purpose.
 
-## 4. Stamps (30)
+## 4. Stamps (36)
 
 Rarities: `standard` (weight 68), `priority` (27), `golden` (5 in normal drafts from day 8; guaranteed one in elite drafts). Ranks 1 to 3; drawing an owned stamp raises its rank; rank-3 stamps leave the pool. An owned stamp is 1.6x as likely to be offered, so builds come together.
-Values below are rank 1/2/3.
+Six stamps are behind a goal (section 11). Values are rank 1 / 2 / 3.
 
-| id | name | family | rarity | effect |
-|---|---|---|---|---|
-| papercut | Paper Cut | airmail | standard | Attacks also toss 1/2/3 letters (30% ATK each) |
-| tailwind | Tailwind | airmail | standard | Letters deal +30/60/90% damage |
-| bulkmail | Bulk Mail | airmail | priority | Every round, toss 2/3/4 letters at random enemies |
-| window | Window Envelope | airmail | priority | Letters can crit, with +10/20/30% crit chance |
-| mailstorm | Mail Storm | airmail | golden | Every 3rd round, 8/10/12 letters rain on random enemies |
-| doubleknock | Double Knock | express | standard | +12/20/28% combo chance |
-| rushhour | Rush Hour | express | standard | +25/45/65% zip gain |
-| seconddelivery | Second Delivery | express | priority | Combo hits deal +35/70/105% damage |
-| signature | Signature Required | express | priority | Special Delivery deals +50/100/150% damage |
-| sameday | Same-Day Service | express | golden | Special Delivery refunds 30/40/50 zip and is followed by a guaranteed combo |
-| corners | Sharp Corners | fragile | standard | +8/14/20% crit chance |
-| roughly | Handle Roughly | fragile | standard | +30/55/80% crit damage |
-| glass | Glass Envelope | fragile | priority | +30/50/70% ATK, but -15% max HP |
-| thissideup | This Side Up | fragile | priority | Your first hit each fight always crits and deals +100/175/250% |
-| shatter | Shatterproof, Allegedly | fragile | golden | Crits strike again for 40/60/80% |
-| bubblewrap | Bubble Wrap | insured | standard | Start each fight with a shield of 12/20/28% max HP |
-| soup | Soup Voucher | insured | standard | Heal 2/3.5/5% max HP every round |
-| cardboard | Reinforced Cardboard | insured | standard | +5/9/13 DEF and +8/14/20% max HP |
-| moneyback | Money-Back Guarantee | insured | priority | Heal for 8/13/18% of damage dealt by attacks |
-| coverage | Full Coverage | insured | golden | Every 4th round gain a 15/20/25% shield; +25% damage while shielded |
-| drippy | Drippy Seal | waxseal | standard | Attacks add 1/2/3 burn |
-| wick | Extra Wick | waxseal | standard | Burn deals +35/70/105% damage |
-| museum | Wax Museum | waxseal | priority | Burning enemies deal 8/14/20% less damage |
-| flammable | Flammable Contents | waxseal | priority | Fights start with 2/4/6 burn on every enemy; burn spreads when its victim falls |
-| royalseal | Royal Seal | waxseal | golden | Special Delivery makes all burn explode for 150/225/300% of its next tick, keeping the stacks |
-| stagefright | Stage Fright | deadletter | standard | Play Dead heals +10/16/22% max HP |
-| returned | Return to Sender | deadletter | standard | +12/20/28% counter chance |
-| postmortem | Post-Mortem | deadletter | priority | After fooling an enemy, your next attack deals +100/170/240% |
-| extrastiff | Extra Stiff | deadletter | priority | +1 max Play Dead charge and +1 at the start; recovers every 3/3/2 rounds |
-| certified | Certified Deceased | deadletter | golden | Once per route, survive a killing blow with 30/45/60% HP |
+| id | name | family | rarity | effect | goal |
+|---|---|---|---|---|---|
+| papercut | Paper Cut | airmail | standard | Each time you attack, you also toss 1 letter, worth 30% of a normal hit. Rank 2: Each time you attack, you also toss 2 letters, worth 30% of a normal hit each. Rank 3: Each time you attack, you also toss 3 letters, worth 30% of a normal hit each. |  |
+| tailwind | Tailwind | airmail | standard | Letters deal +30% / +60% / +90% damage. |  |
+| bulkmail | Bulk Mail | airmail | priority | Every round, toss 2 / 3 / 4 letters at random enemies. |  |
+| window | Window Envelope | airmail | priority | Letters can crit, with +10% / +20% / +30% crit chance. |  |
+| mailstorm | Mail Storm | airmail | golden | Every 3rd round, 8 / 10 / 12 letters rain on random enemies. |  |
+| chainletter | Chain Letter | airmail | priority | Each letter has a 20% / 32% / 44% chance to bring another one. | Collect 24 different stamps |
+| doubleknock | Double Knock | express | standard | +16% / +28% / +40% combo chance. |  |
+| rushhour | Rush Hour | express | standard | Gain +40% / +75% / +110% zip. |  |
+| seconddelivery | Second Delivery | express | priority | Combo hits deal +60% / +120% / +180% damage. |  |
+| signature | Signature Required | express | priority | Special Delivery deals +70% / +130% / +190% damage. |  |
+| sameday | Same-Day Service | express | golden | Special Delivery leaves your zip 35% / 45% / 55% full and is always followed by a combo hit. |  |
+| tracked | Tracked Parcel | express | standard | Each combo hit fills your zip by an extra 15% / 25% / 35%. | Finish 3 routes, won or lost |
+| corners | Sharp Corners | fragile | standard | +12% / +20% / +28% crit chance. |  |
+| roughly | Handle Roughly | fragile | standard | +50% / +90% / +130% crit damage. |  |
+| glass | Glass Envelope | fragile | priority | +30% / +50% / +70% attack, but -15% max health. |  |
+| thissideup | This Side Up | fragile | priority | The first attack to land each fight always crits and deals +100% / +175% / +250% damage. |  |
+| shatter | Shatterproof, Allegedly | fragile | golden | Crits strike again for 50% / 75% / 100% of their damage. |  |
+| fingers | Mind Your Fingers | fragile | standard | Your hits deal +40% / +70% / +100% damage to enemies below 35% health. | Defeat 25 enemies in total |
+| bubblewrap | Bubble Wrap | insured | standard | Start each fight with a shield of 8% / 13% / 18% max health. |  |
+| soup | Soup Voucher | insured | standard | Heal 0.8% / 1.3% / 1.8% max health every round. |  |
+| cardboard | Reinforced Cardboard | insured | standard | +3 / +5 / +7 defence and +5% / +8% / +11% max health. |  |
+| moneyback | Money-Back Guarantee | insured | priority | Heal for 4% / 6.5% / 9% of the damage your attacks deal. Letters and burn do not count. |  |
+| coverage | Full Coverage | insured | golden | Every 4th round, gain a shield of 8% / 12% / 16% max health. While shielded, your hits deal +25% damage. |  |
+| postagedue | Postage Due | insured | priority | Enemies that hit you take 25% / 45% / 65% of the damage back. | Defeat 8 elites in total |
+| drippy | Drippy Seal | waxseal | standard | Each attack hit adds 1 / 2 / 3 burn. |  |
+| wick | Extra Wick | waxseal | standard | Burn deals +35% / +70% / +105% damage. |  |
+| museum | Wax Museum | waxseal | priority | Burning enemies deal 8% / 14% / 20% less damage. |  |
+| flammable | Flammable Contents | waxseal | priority | Every enemy starts the fight with 2 / 4 / 6 burn. When a burning enemy falls, its burn spreads to the others. |  |
+| royalseal | Royal Seal | waxseal | golden | Special Delivery makes all burn explode for 150% / 225% / 300% of what it does in a round. The burn stays. |  |
+| warmhands | Warm Hands | waxseal | standard | Every round, heal 1% / 1.5% / 2% max health for each burning enemy. | Collect 12 different stamps |
+| stagefright | Stage Fright | deadletter | standard | Play Dead heals an extra 8% / 13% / 18% max health. |  |
+| returned | Return to Sender | deadletter | standard | +16% / +28% / +40% counter chance. |  |
+| postmortem | Post-Mortem | deadletter | priority | After you fool an enemy, your next attack deals +130% / +210% / +290% damage. |  |
+| extrastiff | Extra Stiff | deadletter | priority | Hold 1 more Play Dead use, and start each fight with 1 more. One comes back every 3 rounds. Rank 2: Hold 2 more Play Dead uses, and start each fight with 2 more. One comes back every 3 rounds. Rank 3: Hold 2 more Play Dead uses, and start each fight with 2 more. One comes back every 2 rounds. |  |
+| certified | Certified Deceased | deadletter | golden | Once per route, survive a killing blow with 30% / 45% / 60% health. |  |
+| ghostwriter | Ghost Writer | deadletter | priority | Each time you Play Dead, toss 6 / 10 / 14 letters at random enemies. | Fool 30 enemies in total |
 
 **Burn:** each stack deals 9% of hero ATK per round, ignores DEF, loses 1 stack per tick, max 20 stacks.
 
@@ -109,12 +116,12 @@ Values below are rank 1/2/3.
 
 | family | label | colour | 2 stamps | 4 stamps |
 |---|---|---|---|---|
-| airmail | Air Mail | #6FB3D9 | +1 letter per attack | Letters +50% damage |
-| express | Express | #E4574C | +10% combo | Start fights with 50 zip |
-| fragile | Fragile | #F09AAE | +8% crit | +50% crit damage |
-| insured | Insured | #7DB08A | +10% max HP | Take 12% less damage |
-| waxseal | Hot Wax | #EE9B45 | +1 burn per attack | Burn ticks twice a round (loses 1 stack in total) |
-| deadletter | Dead Letter | #9C8CC4 | +1 starting charge | Fooled enemies also skip their next turn |
+| airmail | Air Mail | #6FB3D9 | +1 letter per attack | Letters deal +50% damage |
+| express | Express | #E4574C | +15% combo chance | Start fights with your zip 50% full |
+| fragile | Fragile | #F09AAE | +10% crit chance | +50% crit damage |
+| insured | Insured | #7DB08A | +6% max health | Take 8% less damage |
+| waxseal | Hot Wax | #EE9B45 | +1 burn per attack | Burn hurts twice a round, but still fades by only one |
+| deadletter | Dead Letter | #9C8CC4 | +1 Play Dead use at the start of a fight | Fooled enemies also skip their next turn |
 
 ## 5. Enemies
 
@@ -122,21 +129,33 @@ Chapters: 1 Sunny Lane (`bg_lane`), 2 Soggy Marsh (`bg_marsh`), 3 Frostpeak Pass
 
 | id | name | ch | role | trait |
 |---|---|---|---|---|
-| chompbox | Chompbox | 1 | common | Balanced; heavy bite every 3rd turn |
-| hedgefund | Hedge Fund | 1 | common | Sturdy; heals 6% on its turns; heavy every 4th; drops extra coins |
-| sprinkler | Lawn Sprinkler | 1 | common | Three weak hits per turn; no heavy |
-| doghouse | Doghouse Doug | 1 | elite | Starts with a 30% HP shell; heavy every 3rd turn |
-| binsworth | Inspector Binsworth | 1 | boss | Confiscates a random stamp for 2 rounds, every 4 rounds; heavy "DENIED" every 3rd turn |
-| brollybat | Brolly Bat | 2 | common | Blocks the first hit against it each round |
-| newtspaper | Newtspaper | 2 | common | Bad News: its hits lower hero ATK 4% (max 5 stacks, this fight) |
-| puddle | Puddle Fiend | 2 | common | 20% dodge; heavy every 4th |
-| luggage | Lost Luggage | 2 | elite | Heals for 35% of damage it deals; heavy every 3rd |
-| bathilda | Duchess Bathilda | 2 | boss | Bubble bath: 12% shield every 3 rounds; cannonball heavy every 4th hits very hard |
-| snowgrump | Snow Grump | 3 | common | Chills the companion (skips its next turn) every other turn |
-| prickicle | Prickicle | 3 | common | Reflects 12% of basic attack and combo damage |
-| sledgoat | Sled Goat | 3 | common | Attacks twice per turn below 50% HP; heavy every 4th |
-| yak | Yakety Yak | 3 | elite | Heavy every 2nd turn |
-| undeliverable | The Undeliverable | 3 | boss | Returns once at 40% HP with +25% ATK; its curse lowers healing by 40%; heavy every 3rd |
+| chompbox | Chompbox | 1 | common | Bites the hand that posts. Heavy attack every 3rd turn. |
+| hedgefund | Hedge Fund | 1 | common | Heals 6% health on each of its turns. Drops extra coins. Heavy attack every 4th turn. |
+| sprinkler | Lawn Sprinkler | 1 | common | Hits 3 times per turn, weakly. No heavy attack. |
+| gnome | Gnome Owner | 1 | common | Works himself up: +10% attack after each of his turns. Heavy attack every 4th turn. |
+| bin | Wheelie Ben | 1 | common | Bursts when it falls, which hurts you one last time. Heavy attack every 4th turn. |
+| doghouse | Doghouse Doug | 1 | elite | Starts inside a shell worth 30% of his health. Heavy attack every 3rd turn. |
+| mower | Morris the Mower | 1 | elite | Cuts straight through shields. Heavy attack every 3rd turn. |
+| binsworth | Inspector Binsworth | 1 | boss | Every 4 rounds he confiscates one of your stamps for 2 rounds. Heavy attack every 3rd turn. |
+| tibbs | Chairwoman Tibbs | 1 | boss | Files a complaint every 4 rounds, which empties your zip. Heavy attack every 3rd turn. |
+| brollybat | Brolly Bat | 2 | common | Blocks the first hit against it each round. No heavy attack. |
+| newtspaper | Newtspaper | 2 | common | Bad News: each hit lowers your attack by 4% for this fight, up to 5 times. No heavy attack. |
+| puddle | Puddle Fiend | 2 | common | Dodges 20% of hits. Heavy attack every 4th turn. |
+| nettle | Aunt Nettle | 2 | common | Each hit leaves 2 stings. Stings hurt you every round and fade by one. No heavy attack. |
+| clam | Registered Clam | 2 | common | Shuts its shell every 2nd round and takes 60% less damage. Heavy attack every 3rd turn. |
+| luggage | Lost Luggage | 2 | elite | Heals for 35% of the damage it deals. Heavy attack every 3rd turn. |
+| heron | Heron, Esquire | 2 | elite | Objects to every crit. Crits count as normal hits. Heavy attack every 3rd turn. |
+| bathilda | Duchess Bathilda | 2 | boss | Runs a bubble bath every 3 rounds: a shield of 12% health. Her cannonball hits very hard. Heavy attack every 4th turn. |
+| inkwell | Postmistress Inkwell | 2 | boss | Hits 2 times per turn. Every 4 rounds she inks out one of your Play Dead uses. Heavy attack every 3rd turn. |
+| snowgrump | Snow Grump | 3 | common | Every other turn it chills one of your companions, who then misses a turn. No heavy attack. |
+| prickicle | Prickicle | 3 | common | Reflects 12% of basic attack and combo damage. No heavy attack. |
+| sledgoat | Sled Goat | 3 | common | Below 50% health it attacks twice per turn. Heavy attack every 4th turn. |
+| coldcase | Cold Case | 3 | common | Frozen: the first 4 hits on it do half damage. Then the ice breaks. Heavy attack every 4th turn. |
+| caroler | Carol the Singer | 3 | common | While she stands, everyone with her hits 25% harder. Heavy attack every 4th turn. |
+| yak | Yakety Yak | 3 | elite | Will not stop. Heavy attack every 2nd turn. |
+| walrus | Major Tusk | 3 | elite | Has seen it all. Play Dead makes him miss, but never fools him. Heavy attack every 3rd turn. |
+| undeliverable | The Undeliverable | 3 | boss | Its curse lowers your healing by 40%. The first time it falls, it returns with 40% health and +25% attack. Heavy attack every 3rd turn. |
+| glacier | Grandfather Glacier | 3 | boss | Very slow. Moves only every 2nd round, and it is always a heavy attack. |
 
 Enemy base stats belong in `enemies.js` as multipliers on a day curve: `hp = base.hp * curve(day, chapter)`. Fights have 1 to 3 commons, elites and bosses fight alone. Heavy multiplier 2.4 (boss 2.8).
 
@@ -187,26 +206,39 @@ Every option shows its effect and odds before you choose. Art key in brackets.
 
 | id | name | slot | per star |
 |---|---|---|---|
-| cap | Regulation Cap (owned from the start) | hat | +3% max HP |
-| cone | Traffic Cone | hat | +3% ATK |
+| cap | Regulation Cap (owned from the start) | hat | +3% max health |
+| cone | Traffic Cone | hat | +3% attack |
 | beanie | Propeller Beanie | hat | +6% zip gain |
-| satchel | Standard Satchel (owned from the start) | bag | +1 DEF |
+| helmet | Pith Helmet | hat | Take 2% less damage |
+| partyhat | Party Hat | hat | Your companions hit 12% harder |
+| nightcap | Nightcap | hat | Start each fight with a shield of 3% max health |
+| satchel | Standard Satchel (owned from the start) | bag | +1 defence |
 | cart | Wheelie Cart | bag | +8% letter damage |
-| lunchbox | Lunchbox | bag | Heal 2% after each fight |
-| rubberband | Lucky Rubber Band | charm | +2% combo |
-| bell | Bicycle Bell | charm | +2% crit |
-| sparetail | Spare Tail | charm | Play Dead heals +3% |
+| lunchbox | Lunchbox | bag | Heal 2% max health after each fight |
+| thermos | Thermos Flask | bag | Heal 0.5% max health every round |
+| toolbox | Toolbox | bag | Special Delivery deals +10% damage |
+| strongbox | Strongbox | bag | +6% coins at the end of a route |
+| rubberband | Lucky Rubber Band | charm | +2% combo chance |
+| bell | Bicycle Bell | charm | +2% crit chance |
+| sparetail | Spare Tail | charm | Play Dead heals an extra 3% max health |
+| matchbox | Matchbox | charm | Burn deals +10% damage |
+| stopwatch | Pocket Watch | charm | Start each fight with your zip 8% full |
+| magnet | Fridge Magnet | charm | +2.5% counter chance |
 
-**Companions** (bring one):
+**Companions** (bring one, or two after Sunny Lane):
 
 | id | name | ability | unlock |
 |---|---|---|---|
-| snail | Rush the Snail | 0.25x hit; every 3rd round gives a 10% shield | from the start |
-| hedgehog | Pins the Hedgehog | Throws 3 pins, 0.16x each | clear chapter 1 |
-| moth | Wick the Moth | 0.2x hit and 1 burn each round | clear chapter 2 |
-| mole | Digsby the Mole | 0.25x hit; stuns an enemy every 4th round (bosses: 5th, not on a heavy turn); +15% coins | defeat 5 elites in total |
+| snail | Rush the Snail | Hits for 25% of your attack. Every 3rd round, gives you a shield of 10% max health. | With you from the start |
+| frog | Poppy the Frog | Hits for 15% of your attack. Every 4th round, heals you for 5% max health. | Walk 30 days in total |
+| hedgehog | Pins the Hedgehog | Throws 3 pins at random enemies, 16% of your attack each. | Clear Sunny Lane |
+| ladybird | Dot the Ladybird | Hits for 20% of your attack. Fills your zip by 12% every round. | Fool 12 enemies in total |
+| mole | Digsby the Mole | Hits for 25% of your attack. Stuns an enemy every 5th round (bosses every 7th, never on a heavy turn). +15% coins. | Defeat 5 elites in total |
+| skunk | Sid the Skunk | Hits for 20% of your attack. The smell lowers every enemy's attack by 3% each round, up to 15%. | Collect 18 different stamps |
+| moth | Wick the Moth | Hits for 20% of your attack and adds 1 burn. | Clear Soggy Marsh |
+| crab | Clawdia the Crab | Every 2nd round, slams the enemy with the most health for 95% of your attack. | Defeat 3 bosses in total |
 
-**Album:** all 30 stamps, greyed until first collected, with set bonuses.
+**Album:** all 36 stamps, greyed until first collected, with set bonuses.
 
 ## 8. API contract
 
@@ -299,7 +331,7 @@ meta = {v, coins, upgrades:{}, gear:{owned:{id:stars}, equipped:{hat,bag,charm}}
 ### stage.js
 ```js
 const stage = createStage(container, {audio, getSettings});
-stage.setScene({bg, night, companion})          // hero + companion on the left
+stage.setScene({bg, night, party, carrier})     // the carrier and up to two companions on the left
 stage.setEnemies(enemiesState) ; stage.clearEnemies()
 stage.setHero({hp,maxHp,shield,zip})
 stage.showNpc(imgKey) ; stage.hideNpc()
@@ -325,7 +357,7 @@ stage.destroy()
 - **Main button:** a chunky rubber stamp in postal blue labelled "Onward". Pressing it squashes and leaves an ink mark.
 - **Draft:** an envelope addressed to the possum, three real-looking stamps side by side at its top edge (perforated edge, family colour, art, name, rank as postmarks), effect text beneath the selected or hovered one and under each on wider screens; picking one thumps a cancellation mark on it. Show set progress ("Air Mail 2/4") and what changes from the current rank.
 - **Battle:** the delivery sheet shows the big **Play Dead** button with its charge pips, speed control (1x, 2x, 4x), owned stamps as a small sheet, and a zip meter. When a heavy is telegraphed, the enemy shakes and shows a "!" stamp, and the button pulses. On very small screens everything still fits without scrolling.
-- **Home (the post office):** `bg_office` scene with the possum and companion, chapter picker as a pinned route card, and pigeonhole buttons for Upgrades, Gear, Album, Settings, and a "?" for How to play. Resume card if a run is saved.
+- **Home (the post office):** `bg_office` scene with the possum and companion, chapter picker as a pinned route card, and pigeonhole buttons for Upgrades, Gear, Party, Album and Goals, with small buttons for Settings and "?" (How to play) at the top. Resume card if a run is saved.
 - **Results:** a delivery receipt that prints line by line: days, kills, coins, unlocks.
 
 **Tokens:** ink `#1B1A1F`, paper `#F4F8FA`, sheet line `#C9D8E2`, sky `#C5EBE8`, postal blue `#3F5F8A`, coral `#E4574C`, sage `#7DB08A`, lavender `#B9B0C6`, sand `#F0D7A7`. Ink outlines 2.5 to 3 px on interactive things with slightly irregular border radii. Flat fills, no glossy gradients, no blur-glass. Shadows are flat offset ink or none.
@@ -350,8 +382,83 @@ A new save opens on "Your first day", with the rest of the office closed until p
 
 **Rush the Snail** says it all (`ui/tutor.js`) through one spotlight bubble (`ui/guide.js`). One thing lit, one idea, about 25 words. Only the bubble or the lit thing can be pressed. Every bubble has a way out.
 
-**On real routes** each new thing gets one tip, once per save: heavy hit, missed heavy, group, elite, boss, confiscated stamp, fork, rank up, low health, first loss, first gear, new companion.
+**On real routes** each new thing gets one tip, once per save: heavy hit, missed heavy, group, elite, boss, confiscated stamp, fork, rank up, low health, first loss, first gear, new companion, second place in the party, new carrier, Goals page, first sting. At most two per visit to the office.
 
 **Words:** player text says attack, defence, health, use and swap, never ATK, DEF, HP, charge or reroll. `data/words.js` explains the special words under stamps, under events and in How to play (the "?" at the office, and the pause menu).
 
 **Checks:** `tools/tutorial.mjs` plays it like a new player and photographs every step; `tools/tutorial-edges.mjs` covers skipping, reloading, keyboard and a waiting route; `tests/training.test.mjs` plays every choice.
+
+## 11. The cast, the party and the goals
+
+Added 27 December 2026. Where this section and an older one disagree, this one is right; the numbers in `src/data` always win.
+
+### Carriers (`data/carriers.js`)
+The mail carrier you play as. Each has its own base stats, a perk and its own **trick**: the one button in a fight. All tricks last until the enemies have moved and make heavy hits miss. What differs is the rest:
+
+| id | name | pictures | trick | extra |
+|---|---|---|---|---|
+| possum | The Possum | `hero_*` | Play Dead | normal hits do half, heals |
+| armadillo | Roland the Armadillo | `arma_*` | Curl Up | normal hits do half, shield, heavy hits bounce back |
+| pigeon | Coolidge the Pigeon | `pigeon_*` | Fly Up | nothing hits at all, fills the zip |
+
+Poses: `CARRIER_POSES` (`idle throw dead hurt cheer`), key `<carrier.img>_<pose>`. `dead` is the pose of the trick, whatever it looks like.
+Player text is written for the possum ("Play Dead"). `forCarrier(text, carrierId)` puts in the right name; use it on every text shown during a route.
+The practice walk is always the possum with Rush.
+
+### Party
+`meta.party` is `[id|null, id|null]`, `run.party` only the ids that come along (0 to 2). The second place opens after Sunny Lane.
+In a fight, companions are `state.party = [{uid:'c0', id, name, stunned}, {uid:'c1', ...}]`, and events use those uids in `who`. There is no `'companion'` actor any more (the act kind `'companion'` stays).
+
+### Goals (`data/goals.js`, `core/meta.js`)
+Everything that can be unlocked is a goal with a rule, plus a few that pay coins. `listGoals(meta)` gives `[{id, name, rule:{kind,value,text}, reward, have, need, done}]`. `grantGoals(meta)` hands out what has been met and returns `[{kind:'place'|'companion'|'carrier'|'stamp'|'coins', id, amount, name}]`. `applyRunResult` calls it and puts the result in `unlocks`; the app also calls it once at start, so that old saves get what they have already earned.
+Unlocked things are in `meta.unlocked = {places, companions:[], carriers:[], stamps:[]}`. `togglePartner(meta, id)` and `setCarrier(meta, id)` change who walks.
+Six stamps have an `unlock` rule and are not offered before it is met (`run.locked`).
+The first boss of a chapter's list guards it until the first delivery; after that any boss of the chapter may turn up.
+
+| goal | what to do | reward |
+|---|---|---|
+| Room for one more | Clear Sunny Lane | place |
+| Poppy the Frog | Walk 30 days in total | companion |
+| Pins the Hedgehog | Clear Sunny Lane | companion |
+| Dot the Ladybird | Fool 12 enemies in total | companion |
+| Digsby the Mole | Defeat 5 elites in total | companion |
+| Sid the Skunk | Collect 18 different stamps | companion |
+| Wick the Moth | Clear Soggy Marsh | companion |
+| Clawdia the Crab | Defeat 3 bosses in total | companion |
+| Roland the Armadillo | Defeat 60 enemies in total | carrier |
+| Coolidge the Pigeon | Clear Soggy Marsh | carrier |
+| Chain Letter | Collect 24 different stamps | stamp |
+| Tracked Parcel | Finish 3 routes, won or lost | stamp |
+| Mind Your Fingers | Defeat 25 enemies in total | stamp |
+| Postage Due | Defeat 8 elites in total | stamp |
+| Warm Hands | Collect 12 different stamps | stamp |
+| Ghost Writer | Fool 30 enemies in total | stamp |
+| Clear roads | Defeat 150 enemies in total | 150 coins |
+| Good boots | Walk 200 days in total | 200 coins |
+| Well equipped | Find 10 different pieces of gear | 200 coins |
+| Reliable | Deliver 5 routes | 200 coins |
+| A gifted actor | Fool 75 enemies in total | 250 coins |
+| No more meetings | Defeat 10 bosses in total | 300 coins |
+| Full album | Collect all 36 stamps | 400 coins |
+| Night owl | Reach day 24 of the Night Shift | 300 coins |
+
+### New battle events and state
+```
+{t:'trait', who, text, rage?}                    a word over an enemy whose trait just acted ("Attack up", "Complaint filed", "Inked", "Objection", "Others hit harder", "Seen it before")
+{t:'guard', who, on}                             Registered Clam's shell shuts or opens (every round)
+{t:'crack', who, left}                           a hit on Cold Case's ice; left 0 = it breaks
+{t:'sting', stacks}                              stings on the hero went up
+{t:'stingTick', to:'hero', dmg, hp, shield, stacks}   they hurt at the start of a round
+{t:'blast', who, to:'hero', dmg, hp, shield}     Wheelie Ben bursts, right after his death event
+{t:'debuff', to:'foes', stat:'atk', stacks}      Sid's smell; to:'hero' is still Bad News
+{t:'reflect', to, dmg, hp, shield}               `to` may now be an enemy (Postage Due)
+{t:'skip', who, reason:'slow'}                   Grandfather Glacier sits a round out
+{t:'hit', who:'hero', to, kind:'bounce', ...}    Roland's ball, after the miss and fooled events
+{t:'miss', to:'hero', reason:'playdead'}         may now come from normal hits as well (Fly Up)
+playDead() may also return zip, shield, act/hit (letters), death and end events.
+state.carrier, state.party, state.stink, hero.sting, enemy.guard, enemy.ice, enemy.rage
+```
+
+### stage.js
+`setScene({bg, night, party:[ids], carrier})` puts the carrier and up to two companions on the left. New pictures: 12 enemies, 4 companions (`comp_frog comp_skunk comp_crab comp_ladybird`), `arma_*`, `pigeon_*`, 9 gear, 6 stamps, `ic_goal`, `ic_party`, `ic_lock`.
+

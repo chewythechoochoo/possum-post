@@ -8,7 +8,8 @@
 //
 // All durations are in milliseconds at 1x speed.
 
-import { HERO_POSES, img, preload } from '../data/assets.js';
+import { img, preload } from '../data/assets.js';
+import { CARRIERS, CARRIER_POSES, forCarrier } from '../data/carriers.js';
 import { ENEMIES } from '../data/enemies.js';
 import { createFx, createMotion, draw, drawBubbleWrap, rand } from './fx.js';
 
@@ -16,27 +17,49 @@ import { createFx, createMotion, draw, drawBubbleWrap, rand } from './fx.js';
 
 // Feet positions in percent of the scene, sizes in scene units (see --u in stage.css).
 const HERO_SPOT = { x: 27, y: 79, size: 27 };
-const COMPANION_SPOT = { x: 10, y: 73.5, size: 16 };
+// The first companion walks behind the carrier, the second one in front.
+const PARTY_SPOTS = [{ x: 10, y: 73.5, size: 16 }, { x: 12, y: 91, size: 16 }];
 const NPC_SPOT = { x: 71, y: 79, size: 34 };
 const ENEMY_SPOTS = {
   elite: { x: 71, y: 79, size: 41 },
-  boss: { x: 71, y: 79.5, size: 48 },
+  boss: { x: 71, y: 79.5, size: 46 },
   common: {
     1: [{ x: 72, y: 79, size: 32 }],
     2: [{ x: 61, y: 79.5, size: 26 }, { x: 85, y: 74, size: 25 }],
     3: [{ x: 55, y: 80, size: 22 }, { x: 72, y: 72.5, size: 21 }, { x: 88.5, y: 79.5, size: 22 }],
   },
 };
+// Tall pictures shrink a little, so that their names stay clear of the pause button and words fit above.
+const SCALES = { heron: 0.82, bathilda: 0.94, undeliverable: 0.94 };
 
-const GAITS = { snail: 'slide', moth: 'flutter' };
-const COMPANION_MOVES = { snail: 'slide', moth: 'flutter', mole: 'burrow' };
+const GAITS = { snail: 'slide', crab: 'slide', moth: 'flutter', ladybird: 'flutter' };
+const COMPANION_MOVES = { snail: 'slide', moth: 'flutter', ladybird: 'flutter', mole: 'burrow', frog: 'leap', crab: 'slam' };
+
+// What the trick of a carrier looks like: `miss` floats over the carrier when it made a hit miss.
+const TRICKS = {
+  possum: { sound: 'playdead', miss: 'Missed', missSound: 'whiff' },
+  armadillo: { sound: 'curl', miss: 'Bounced off', missSound: 'bounce' },
+  pigeon: { sound: 'fly', miss: 'Missed', missSound: 'whiff', flies: true },
+};
+
 // Enemies whose normal attacks fly instead of bump.
 const MISSILES = {
   sprinkler: { item: 'drop', size: 5, along: false, spin: 0, lift: 10, sound: 'letter' },
   snowgrump: { item: 'snowball', size: 8, along: false, spin: 200, lift: 14, sound: 'letter' },
   newtspaper: { item: 'newspaper', size: 11, along: false, spin: -540, lift: 12, sound: 'letter' },
+  nettle: { item: 'leaf', size: 7, along: false, spin: -400, lift: 12, sound: 'letter' },
+  caroler: { item: 'note', size: 8, along: false, spin: 30, lift: 16, sound: 'letter' },
+  tibbs: { item: 'letter', size: 9, along: false, spin: -420, lift: 14, sound: 'letter' },
+  inkwell: { item: 'blot', size: 8, along: false, spin: 200, lift: 12, sound: 'letter' },
 };
-const HEAVY_STAMPS = { binsworth: 'Denied', undeliverable: 'Returned' };
+const HEAVY_STAMPS = {
+  binsworth: 'Denied', undeliverable: 'Returned', tibbs: 'Unacceptable', inkwell: 'Overdue', glacier: 'Eventually',
+};
+// Traits that take something from the carrier: what is thrown, and what it does.
+const TRAIT_THROWS = {
+  tibbs: { item: 'letter', size: 12, cost: 'Zip emptied' },
+  inkwell: { item: 'blot', size: 12, cost: 'Play Dead -1' },
+};
 
 // Foreground plants per background. The post office has none.
 const FOREGROUNDS = {
@@ -55,6 +78,8 @@ const LUNGES = {
   heavy: { windup: 260, dash: 210, hold: 120, back: 260, tilt: 14, rest: 40, leap: 0.5, heft: 0.16 },
   slide: { windup: 110, dash: 130, hold: 60, back: 200, tilt: 3, rest: 40 },
   flutter: { windup: 90, dash: 150, hold: 60, back: 200, tilt: 12, rest: 40, leap: 0.7 },
+  leap: { windup: 120, dash: 190, hold: 60, back: 220, tilt: 6, rest: 40, leap: 1.2, heft: 0.14 },
+  slam: { windup: 220, dash: 130, hold: 130, back: 240, tilt: 18, rest: 40, leap: 0.6, heft: 0.18 },
 };
 
 // Pause after an event outside an attack: [when the same kind follows, otherwise].
@@ -63,6 +88,10 @@ const PAUSES = {
   telegraph: [110, 260],
   burnTick: [50, 170],
   burn: [30, 100],
+  stingTick: [50, 200],
+  blast: [0, 200],
+  trait: [60, 240],
+  guard: [40, 180],
   heal: [60, 140],
   shield: [60, 150],
   charge: [0, 40],
@@ -84,16 +113,17 @@ const HIDDEN_BEAT = 600; // keeps fights from racing ahead in a hidden tab
 
 const TONES = {
   basic: 'plain', combo: 'combo', counter: 'counter', letter: 'letter', special: 'special',
-  pin: 'friend', companion: 'friend', heavy: 'heavy', multi: 'hurt',
+  pin: 'friend', companion: 'friend', heavy: 'heavy', multi: 'hurt', bounce: 'counter',
 };
-const DEBUFFS = { atk: 'ATK down', heal: 'Healing down' };
-const SKIPS = { stun: 'Still dazed', chill: 'Brr' };
+const SKIPS = { stun: 'Still dazed', chill: 'Brr', fooled: 'Still puzzled', slow: 'Not this round' };
 
 // Events that belong to the attack before them.
 const FOLLOW_UPS = new Set([
   'hit', 'miss', 'burn', 'burnTick', 'explode', 'heal', 'shield', 'zip', 'charge',
-  'fooled', 'stun', 'debuff', 'reflect', 'revive', 'death',
+  'fooled', 'stun', 'debuff', 'reflect', 'revive', 'death', 'blast', 'sting', 'crack', 'trait',
 ]);
+// An enemy that works itself up does so once it is back in its place.
+const isFollowUp = (event) => FOLLOW_UPS.has(event.t) && !event.rage;
 
 // ---------------------------------------------------------------- helpers
 
@@ -114,6 +144,8 @@ const sprite = (key) => {
   return node;
 };
 
+const posesOf = (carrier) => CARRIER_POSES.map((pose) => [pose, `${CARRIERS[carrier].img}_${pose}`]);
+
 const place = ({ x = 0, y = 0, lift = 0, turn = 0, sx = 1, sy = 1 }) =>
   `translate(${x}px, ${y - lift}px) rotate(${turn}deg) scale(${sx}, ${sy})`;
 
@@ -121,6 +153,17 @@ const placeShadow = ({ x = 0, y = 0, lift = 0, sx = 1, sy = 1 }, height) => {
   const shrink = Math.max(0, 1 - lift / (height * 1.6)) * Math.min(1, sy * 1.6);
   return `translate(${x}px, ${y}px) scale(${sx * shrink}, ${shrink})`;
 };
+
+// The engine reports a crack in the ice or an objection just before the hit that caused it. Here the hit comes first,
+// so that everything else hangs from it.
+function hitsFirst(events) {
+  const sorted = [...events];
+  for (let i = sorted.length - 2; i >= 0; i -= 1) {
+    const { t } = sorted[i];
+    if ((t === 'crack' || t === 'trait') && sorted[i + 1].t === 'hit') sorted.splice(i, 2, sorted[i + 1], sorted[i]);
+  }
+  return sorted;
+}
 
 // Groups one beat into attacks with everything they cause, and plain events in between.
 function groupEvents(events) {
@@ -131,7 +174,7 @@ function groupEvents(events) {
       group = { act: event, results: [] };
       groups.push(group);
     } else {
-      if (!group || (group.act && !FOLLOW_UPS.has(event.t))) {
+      if (!group || (group.act && !isFollowUp(event))) {
         group = { act: null, results: [] };
         groups.push(group);
       }
@@ -168,12 +211,11 @@ class Unit {
     this.turn = 0;
     this.poseTurn = 0;
     this.burnStacks = 0;
+    this.aloft = false;
 
-    this.sprites = new Map(poses.map(([pose, image]) => [pose, sprite(image)]));
-    this.flashes = new Map(poses.map(([pose, image]) => [pose, sprite(image)]));
-    this.white = el('st-white', ...this.flashes.values());
+    this.white = el('st-white');
     this.overlay = el('st-overlay');
-    this.breath = el('st-breath', ...this.sprites.values(), this.white);
+    this.breath = el('st-breath');
     this.posture = el('st-posture', this.breath, this.overlay);
     this.react = el('st-react', this.posture);
     this.body = el('st-body', this.react);
@@ -182,9 +224,17 @@ class Unit {
     if (bars) this.addBars();
 
     this.stand(spot);
+    this.dress(poses);
+  }
+
+  // Puts on a set of pictures, [[pose, image key], ...], the resting one first.
+  dress(poses) {
+    this.sprites = new Map(poses.map(([pose, image]) => [pose, sprite(image)]));
+    this.flashes = new Map(poses.map(([pose, image]) => [pose, sprite(image)]));
+    this.white.replaceChildren(...this.flashes.values());
+    this.breath.replaceChildren(...this.sprites.values(), this.white);
     for (const image of [...this.sprites.values(), ...this.flashes.values()]) this.fit(image);
-    this.basePose = poses[0][0];
-    this.showPose(this.basePose);
+    this.setBasePose(poses[0][0]);
   }
 
   get x() {
@@ -203,16 +253,21 @@ class Unit {
     return this.body.offsetHeight;
   }
 
+  // How far up a unit in the air stays. Mirrors .st-aloft in stage.css.
+  get altitude() {
+    return this.aloft ? this.h * 0.6 : 0;
+  }
+
   // The middle of the sprite, including any move in progress.
   get centre() {
     const { e, f } = new DOMMatrix(getComputedStyle(this.body).transform);
     return { x: this.x + e, y: this.y + f - this.h * 0.5 };
   }
 
-  // Where text about this unit appears: above its bars.
+  // Where text about this unit appears: above its bars. In the air it leaves those on the ground.
   get head() {
-    const bars = this.bars ? this.bars.offsetHeight + 8 : 0;
-    return { x: this.x, y: this.y - this.h - bars };
+    const bars = this.bars && !this.aloft ? this.bars.offsetHeight + 8 : 0;
+    return { x: this.x, y: this.y - this.altitude - this.h - bars };
   }
 
   stand({ x, y, size }) {
@@ -264,8 +319,9 @@ class Unit {
   // ------------------------------------------------------------ motion
 
   // Moves along points {t, x, y, lift, turn, sx, sy, ease}; the first one is taken from wherever the unit is now.
+  // Whoever is in the air does all of it up there.
   go(points) {
-    const { motion, body, shadow, h } = this;
+    const { motion, body, shadow, h, altitude } = this;
     const total = points.at(-1).t;
     const inMotion = this.moves.some((move) => move.playState === 'running');
     const now = inMotion ? [getComputedStyle(body).transform, getComputedStyle(shadow).transform] : null;
@@ -277,7 +333,7 @@ class Unit {
     const frames = (at, from) => points.map((point, i) => ({
       offset: point.t / total,
       easing: point.ease ?? 'ease-in-out',
-      transform: i === 0 && from ? from : at(point),
+      transform: i === 0 && from ? from : at({ ...point, lift: (point.lift ?? 0) + altitude }),
     }));
     this.moves = [
       motion.animate(body, frames(place, now?.[0]), { duration: total }),
@@ -299,6 +355,26 @@ class Unit {
       { t: total * 0.52, lift, sx: 0.95, sy: 1.06, ease: 'cubic-bezier(.6,0,.8,.4)' },
       { t: total * 0.82, sx: 1.1, sy: 0.88 },
       { t: total },
+    ]);
+  }
+
+  // Takes off and stays up, or comes down again. The bars wait below.
+  soar(on) {
+    if (on === this.aloft) return;
+    const down = this.altitude;
+    this.aloft = on;
+    this.el.classList.toggle('st-aloft', on);
+    this.breathe();
+    const up = this.altitude;
+    this.go(on ? [
+      { t: 0, lift: -up, ease: 'cubic-bezier(.2,.7,.4,1)' },
+      { t: 90, lift: -up, sx: 1.16, sy: 0.8, ease: 'cubic-bezier(.2,.7,.3,1)' },
+      { t: 290, lift: this.h * 0.14, turn: -8, sx: 0.94, sy: 1.08 },
+      { t: 430 },
+    ] : [
+      { t: 0, lift: down, ease: 'cubic-bezier(.5,0,.9,.6)' },
+      { t: 170, sx: 1.14, sy: 0.84 },
+      { t: 290 },
     ]);
   }
 
@@ -342,9 +418,9 @@ class Unit {
   breathe() {
     this.breathing?.cancel();
     this.breathing = null;
-    if (this.motion.calm || !this.alive) return;
+    if (this.motion.calm || !this.alive || this.flags.has('shut')) return;
     const duration = 1050 + Math.min(700, this.h * 3) + rand(0, 160);
-    const flutter = GAITS[this.id] === 'flutter';
+    const flutter = this.aloft || GAITS[this.id] === 'flutter';
     const frames = flutter
       ? [{ transform: 'translateY(-4%)' }, { transform: 'translateY(-16%)' }]
       : [{ transform: 'scale(1, 1)' }, { transform: 'scale(1.028, .962)' }];
@@ -368,13 +444,18 @@ class Unit {
   }
 
   updatePosture() {
-    const name = ['dazed', 'chilled', 'alarm', 'puzzled'].find((flag) => this.flags.has(flag)) ?? '';
+    const name = ['fallen', 'dazed', 'chilled', 'alarm', 'puzzled'].find((flag) => this.flags.has(flag)) ?? '';
     if (name === this.postureName) return;
     this.postureName = name;
     this.sway?.cancel();
     this.sway = null;
-    this.posture.style.transform = name === 'puzzled' ? `rotate(${this.side * 8}deg)` : '';
+    const fallen = `translate(${this.side * 46}%, -36%) rotate(${-this.side * 84}deg)`;
+    this.posture.style.transform = { fallen, puzzled: `rotate(${this.side * 8}deg)` }[name] ?? '';
     if (this.motion.calm || !name) return;
+    if (name === 'fallen') {
+      this.motion.animate(this.posture, [{ transform: 'none' }, { transform: fallen }], { duration: 210, easing: 'ease-in' });
+      return;
+    }
     const sways = {
       dazed: [[{ transform: 'rotate(-5deg)' }, { transform: 'rotate(5deg)' }], 640, 'alternate'],
       chilled: [[{ transform: 'translateX(-1.2%)' }, { transform: 'translateX(1.2%)' }], 70, 'alternate'],
@@ -395,13 +476,14 @@ class Unit {
   // ------------------------------------------------------------ marks on the sprite
 
   // Keeps one named overlay (flames, stamp mark, bubble wrap) on the sprite.
-  mark(name, build) {
+  // `pop` is for things that jump on; the others are simply there.
+  mark(name, build, pop = true) {
     if (this.marks.has(name)) return this.marks.get(name);
     const node = build();
     node.classList.add('st-mark', `st-mark-${name}`);
     this.overlay.append(node);
     this.marks.set(name, node);
-    if (!this.motion.calm) {
+    if (pop && !this.motion.calm) {
       this.motion.animate(node, [{ transform: 'scale(.2)', opacity: 0 }, { transform: 'scale(1.18)', opacity: 1, offset: 0.6 }, { transform: 'scale(1)', opacity: 1 }], { duration: 220, easing: 'ease-out' });
     }
     return node;
@@ -492,6 +574,28 @@ class Unit {
     }
     while (row.childElementCount > flames) this.motion.discard(row.lastElementChild);
   }
+
+  // A block of ice that lasts for so many hits. Each one leaves a crack.
+  setIce(left) {
+    this.pip('ice', left, 'flake');
+    if (!left) {
+      this.unmark('ice');
+      return;
+    }
+    this.thickness = Math.max(this.thickness ?? 0, left);
+    const cracks = this.mark('ice', () => draw('ice'), false).querySelectorAll('.crack');
+    cracks.forEach((crack, i) => crack.classList.toggle('on', i < this.thickness - left));
+  }
+
+  // A shell that shuts and opens. Whoever is inside keeps still. Returns true if that changed anything.
+  setShut(on) {
+    if (on === this.flags.has('shut')) return false;
+    if (on) this.mark('shell', () => draw('shell'), false);
+    else this.unmark('shell');
+    this.flag('shut', on);
+    this.breathe();
+    return true;
+  }
 }
 
 // ---------------------------------------------------------------- the stage
@@ -506,11 +610,11 @@ class Stage {
   #fx;
   #layers;
   #hero;
-  #companion = null;
+  #party = new Map();
   #npc = null;
   #leaving = null;
   #enemies = new Map();
-  #scene = { bg: null, night: false, companion: null };
+  #scene = { bg: null, night: false, party: [], carrier: 'possum' };
   #slide = 0;
   #walking = null;
   #seq = 0;
@@ -553,8 +657,7 @@ class Stage {
     preload(['ic_bigparcel']);
 
     this.#hero = this.#addUnit({
-      key: 'hero', id: 'hero', side: 1, spot: HERO_SPOT, bars: true, role: 'st-hero',
-      poses: HERO_POSES.map((pose) => [pose, `hero_${pose}`]),
+      key: 'hero', id: 'hero', side: 1, spot: HERO_SPOT, bars: true, role: 'st-hero', poses: posesOf('possum'),
     });
     this.#hero.zipBar = el('st-zip', el('st-zip-fill'));
     this.#hero.zipBar.hidden = true;
@@ -563,15 +666,19 @@ class Stage {
 
   // ------------------------------------------------------------ scene
 
-  setScene({ bg, night = false, companion = null }) {
+  setScene({ bg, night = false, party = [], carrier = 'possum' }) {
     if (this.#motion.closed) return;
     this.#syncCalm();
     const key = bg && !bg.startsWith('bg_') ? `bg_${bg}` : bg;
     if (key && key !== this.#scene.bg) this.#setBackground(key);
-    if (companion !== this.#scene.companion) this.#setCompanion(companion);
+    if (party.join() !== this.#scene.party.join()) this.#setParty(party);
+    if (carrier !== this.#scene.carrier) {
+      this.setPose('idle');
+      this.#hero.dress(posesOf(carrier));
+    }
     this.#layers.night.classList.toggle('on', night);
     this.#root.classList.toggle('st-is-night', night);
-    this.#scene = { bg: key ?? this.#scene.bg, night, companion };
+    this.#scene = { bg: key ?? this.#scene.bg, night, party, carrier };
     this.#setWeather();
     if (this.#fallen) this.setPose('idle');
   }
@@ -643,11 +750,17 @@ class Stage {
     }
   }
 
-  #setCompanion(id) {
-    if (this.#companion) this.#dropUnit(this.#companion);
-    this.#companion = id
-      ? this.#addUnit({ key: 'companion', id, side: 1, spot: COMPANION_SPOT, poses: [['idle', `comp_${id}`]] })
-      : null;
+  // Companions go by the uids the battle engine gives them: c0 and c1.
+  #setParty(ids) {
+    for (const unit of this.#party.values()) this.#dropUnit(unit);
+    this.#party = new Map(ids.map((id, i) => {
+      const key = `c${i}`;
+      return [key, this.#addUnit({ key, id, side: 1, spot: PARTY_SPOTS[i], poses: [['idle', `comp_${id}`]] })];
+    }));
+  }
+
+  get #trick() {
+    return TRICKS[this.#scene.carrier];
   }
 
   // ------------------------------------------------------------ cast
@@ -666,8 +779,7 @@ class Stage {
 
   #unit(who) {
     if (who === 'hero') return this.#hero;
-    if (who === 'companion') return this.#companion;
-    return this.#enemies.get(who) ?? null;
+    return this.#party.get(who) ?? this.#enemies.get(who) ?? null;
   }
 
   // The unit if it can still act or be hit.
@@ -691,6 +803,8 @@ class Stage {
       if (!unit?.alive) continue;
       unit.setVitals({ hp: state.hp, maxHp: state.maxHp, shield: state.shield ?? 0 }, this.#seq);
       unit.setBurn(state.burn ?? 0);
+      unit.setIce(state.ice ?? 0);
+      unit.setShut(Boolean(state.guard));
       this.#setPuzzled(unit, Boolean(state.fooled));
       this.#setDazed(unit, Boolean(state.stunned));
     }
@@ -706,14 +820,14 @@ class Stage {
     this.hideNpc();
     this.clearEnemies();
     this.#overtime = false;
-    this.#charges = null;
     const present = states.filter(({ alive }) => alive !== false);
     present.forEach((state, i) => {
       const role = ENEMIES[state.id]?.role ?? 'common';
       const group = ENEMY_SPOTS.common[Math.min(3, present.length)];
       const spot = role === 'common' || present.length > 1 ? group[i % group.length] : ENEMY_SPOTS[role];
+      const size = spot.size * (SCALES[state.id] ?? 1);
       const unit = this.#addUnit({
-        key: state.uid, id: state.id, side: -1, spot, role: `st-${role}`, bars: true,
+        key: state.uid, id: state.id, side: -1, spot: { ...spot, size }, role: `st-${role}`, bars: true,
         poses: [['idle', `en_${state.id}`]],
       });
       if (present.length === 1) unit.label.textContent = state.name ?? '';
@@ -748,11 +862,13 @@ class Stage {
   clearEnemies() {
     for (const unit of this.#enemies.values()) this.#dropUnit(unit);
     this.#enemies.clear();
-    ['atk', 'heal', 'taken'].forEach((name) => this.#hero.pip(name, 0));
-    this.#companion?.unmark('chill');
-    this.#companion?.flag('chilled', false);
+    ['atk', 'sting', 'taken'].forEach((name) => this.#hero.pip(name, 0));
+    for (const friend of this.#party.values()) {
+      friend.unmark('chill');
+      friend.flag('chilled', false);
+    }
     this.#playingDead = false;
-    if (this.#isLyingDown && !this.#fallen) this.setPose('idle');
+    if (this.#isDown && !this.#fallen) this.setPose('idle');
   }
 
   setHero(values) {
@@ -762,10 +878,12 @@ class Stage {
       hero.bars.hidden = true;
       return;
     }
-    const { hp, maxHp, shield = 0, zip } = values;
+    const { hp, maxHp, shield = 0, zip, charges = null } = values;
+    this.#charges = charges;
     this.#seq += 1;
     hero.setVitals({ hp, maxHp: maxHp ?? hero.vitals.maxHp, shield }, this.#seq);
-    hero.zipBar.hidden = zip === undefined || zip === null;
+    hero.zipBar.hidden = zip === undefined || zip === null; // not in a fight
+    if (hero.zipBar.hidden) for (const name of ['atk', 'sting', 'taken']) hero.pip(name, 0);
     this.#setZip(zip ?? 0);
   }
 
@@ -779,9 +897,17 @@ class Stage {
     if (this.#motion.closed) return;
     this.#fallen = false;
     this.#layers.veil.classList.remove('on');
-    this.#hero.flag('still', false);
-    this.#hero.setBasePose(pose);
-    this.#hero.breathe();
+    this.#rest(pose);
+  }
+
+  // The pose the carrier stays in. `dead` is the pose of the trick, whatever that is.
+  #rest(pose) {
+    const hero = this.#hero;
+    hero.flag('still', false);
+    hero.flag('fallen', false);
+    hero.soar(pose === 'dead' && Boolean(this.#trick.flies));
+    hero.setBasePose(pose);
+    hero.breathe();
   }
 
   showNpc(key) {
@@ -842,7 +968,7 @@ class Stage {
 
     const steps = Math.max(1, Math.round(ms / STEP));
     this.#gait(this.#hero, steps, total);
-    if (this.#companion) this.#gait(this.#companion, steps, total);
+    for (const friend of this.#party.values()) this.#gait(friend, steps, total);
     for (let i = 0; i < steps; i += 1) {
       this.#motion.after(((i + 0.92) / steps) * total, () => {
         if (this.#walking?.strips !== mine) return;
@@ -915,7 +1041,7 @@ class Stage {
       // Work that may overlap the next attack but must be done before the beat ends.
       trail: (work) => trail.push(work.catch((error) => this.#report(error))),
     };
-    const numbered = events.map((event) => {
+    const numbered = hitsFirst(events).map((event) => {
       this.#seq += 1;
       return { ...event, seq: this.#seq };
     });
@@ -924,6 +1050,8 @@ class Stage {
     for (const [i, group] of groups.entries()) {
       if (this.#motion.closed) return;
       try {
+        // Nobody cheers before the last bang.
+        if (group.results[0]?.t === 'end') await beat.blast;
         if (group.act) await this.#act(group, groups[i + 1]?.act, beat);
         else await this.#tell(group.results, beat);
       } catch (error) {
@@ -951,9 +1079,9 @@ class Stage {
     }
   }
 
-  // Getting back up needs no pause of its own.
+  // Getting back up needs no pause of its own, and neither does a shell that opens.
   #isQuiet(event) {
-    return event.t === 'playdead' && !event.on;
+    return (event.t === 'playdead' || event.t === 'guard') && !event.on;
   }
 
   // Shows what an attack caused, at the moment of impact.
@@ -1047,7 +1175,7 @@ class Stage {
       return this.#volley(unit, results, beat, { gap: 140, flight: lone ? 300 : 230, ...missile });
     }
     const shots = splitShots(results);
-    const stay = (shots.filter(([first]) => first.t === 'hit').length - 1) * 130;
+    const stay = (shots.filter(([first]) => first.t === 'hit' || first.t === 'miss').length - 1) * 130;
     const plan = { ...LUNGES.enemy, hold: LUNGES.enemy.hold + Math.max(0, stay) };
     await this.#lunge(unit, this.#reach(unit, this.#hero), plan);
     await this.#land(results, beat);
@@ -1056,9 +1184,15 @@ class Stage {
 
   async #companionHit(unit, act, results, beat) {
     const target = this.#actor(act.to);
-    const style = COMPANION_MOVES[unit.id] ?? 'slide';
+    const style = COMPANION_MOVES[unit.id] ?? 'basic';
+    const spot = this.#reach(unit, target);
     if (style === 'burrow') await this.#burrow(unit, target);
-    else await this.#lunge(unit, this.#reach(unit, target), LUNGES[style]);
+    else await this.#lunge(unit, spot, LUNGES[style]);
+    if (style === 'slam') {
+      this.#shake(0.8);
+      this.#sound('heavy');
+      this.#fx.dust(unit.x + spot.x, unit.y + spot.y, { count: 4, size: 8, spread: 14 });
+    }
     await this.#land(results, beat);
     await this.#motion.wait(240);
   }
@@ -1100,6 +1234,8 @@ class Stage {
       const target = this.#unit(first.to);
       if (first.t === 'hit' || first.t === 'miss') {
         const to = this.#aim(target, unit);
+        // What misses a carrier in the air passes below.
+        if (target?.aloft) to.y = target.y - target.h * 0.3;
         const from = rain
           ? { x: to.x - px * rand(12, 34), y: -px * 8 }
           : { x: unit.centre.x + unit.side * unit.w * 0.3, y: unit.centre.y };
@@ -1180,23 +1316,28 @@ class Stage {
     await this.#motion.wait(430);
   }
 
-  // A telegraphed heavy: a long windup, a leap and a thump. It sails right over a possum playing dead.
+  // A telegraphed heavy: a long windup, a leap and a thump. It sails right over a possum playing dead, passes below
+  // a pigeon in the air, and comes straight back from an armadillo.
   async #heavy(unit, act, results, beat) {
     const hero = this.#hero;
-    const fooled = results.some(({ t, reason }) => t === 'miss' && reason === 'playdead');
+    const missed = results.some(({ t, reason }) => t === 'miss' && reason === 'playdead');
+    const bounced = results.some(({ kind }) => kind === 'bounce');
     unit.unmark('alarm');
     unit.flag('alarm', false);
-    const plan = fooled ? { ...LUNGES.heavy, hold: 340, dash: 230, leap: 0.75 } : LUNGES.heavy;
-    const spot = fooled
+    const plan = missed && !bounced ? { ...LUNGES.heavy, hold: 340, dash: 230, leap: hero.aloft ? 0 : 0.75 } : LUNGES.heavy;
+    const spot = missed && !bounced
       ? { x: hero.x - hero.w * 0.28 - unit.x, y: (hero.y - unit.y) * 0.5 }
       : this.#reach(unit, hero, 0.26);
     this.#fx.dust(unit.x, unit.y, { count: 2, size: 6 });
     await this.#lunge(unit, spot, plan);
 
     this.#fx.dust(unit.x + spot.x, unit.y + spot.y, { count: 5, size: 11, spread: 18 });
-    if (fooled) {
+    if (bounced) {
+      this.#shake(0.9);
+      hero.squash(0.7);
+      this.#hurlBack(unit, spot);
+    } else if (missed) {
       this.#shake(0.5);
-      this.#sound('whiff');
       hero.hop(0.05, 160);
     } else {
       this.#shake(1.3);
@@ -1206,6 +1347,16 @@ class Stage {
     }
     await this.#land(results, beat);
     await this.#motion.wait(plan.hold + plan.back + plan.rest);
+  }
+
+  // Off the ball and home through the air.
+  #hurlBack(unit, spot) {
+    unit.go([
+      { t: 0, x: spot.x, y: spot.y, ease: 'cubic-bezier(.1,.7,.4,1)' },
+      { t: 180, x: spot.x * 0.45, y: spot.y * 0.45, lift: unit.h * 0.5, turn: 32, ease: 'cubic-bezier(.6,0,.9,.6)' },
+      { t: 350, sx: 1.24, sy: 0.72 },
+      { t: 480 },
+    ]);
   }
 
   #shake(force) {
@@ -1232,6 +1383,12 @@ class Stage {
       case 'miss': return this.#showMiss(event);
       case 'burn': return this.#showBurn(event);
       case 'burnTick': return this.#showBurnTick(event);
+      case 'sting': return this.#showSting(event);
+      case 'stingTick': return this.#showStingTick(event);
+      case 'crack': return this.#showCrack(event);
+      case 'guard': return this.#showGuard(event);
+      case 'trait': return this.#showTrait(event, beat);
+      case 'blast': return this.#showBlast(event, beat);
       case 'explode': return this.#showExplosion(event);
       case 'heal': return this.#showHeal(event);
       case 'shield': return this.#showShield(event);
@@ -1255,7 +1412,8 @@ class Stage {
 
   #say(unit, text, tone = 'word', scale = 0.86) {
     const { x, y } = unit.head;
-    this.#fx.label(unit.key, x, y, text, { tone, scale, life: 780, merge: tone });
+    // A little higher than numbers, clear of the name. The key keeps words from being added to numbers of the same tone.
+    this.#fx.label(unit.key, x, y - 10, text, { tone, scale, life: 780, merge: `word-${tone}` });
   }
 
   // Applies new HP and shield, and pops the bubble wrap if the shield just gave out.
@@ -1316,23 +1474,25 @@ class Stage {
       this.#fx.burst(at.x, at.y, 'hit', heavy ? 26 : light ? 9 : 15);
     }
     if (kind === 'special') unit.squash(1);
-    else unit.jolt(heavy ? 2 : crit ? 1.5 : light ? 0.6 : 1);
+    else unit.jolt(heavy ? 2 : crit || kind === 'bounce' ? 1.5 : light || unit.flags.has('shut') ? 0.6 : 1);
     unit.whiten(light ? 0.3 : 0.65);
-    if (unit === this.#hero && !this.#isLyingDown) unit.flashPose('hurt', heavy ? 460 : 260);
+    if (unit === this.#hero && !this.#isDown) unit.flashPose('hurt', heavy ? 460 : 260);
     // The parcel or the leap already made the big sound.
     if (crit) this.#sound('crit');
     else if (!heavy) this.#sound('hit');
   }
 
-  get #isLyingDown() {
-    return this.#hero.basePose === 'dead';
+  // Busy with the trick, or beaten.
+  get #isDown() {
+    return this.#hero.basePose === 'dead' || this.#hero.flags.has('fallen');
   }
 
   #showMiss({ to, reason }) {
     const unit = this.#actor(to);
     if (!unit) return;
     if (reason === 'playdead') {
-      this.#say(unit, 'Whiff', 'word', 1.1);
+      this.#say(unit, this.#trick.miss, 'word', 1.05);
+      this.#sound(this.#trick.missSound);
       return;
     }
     this.#say(unit, reason === 'block' ? 'Blocked' : 'Dodged', reason === 'block' ? 'shield' : 'word');
@@ -1361,14 +1521,111 @@ class Stage {
   #showBurnTick(event) {
     const unit = this.#actor(event.to);
     if (!unit) return;
-    this.#setVitals(unit, event);
     unit.burnStacks = event.stacks;
     unit.setBurn(event.stacks);
-    const { head } = unit;
-    this.#fx.number(unit.key, head.x, head.y, event.dmg, { tone: 'burn', merge: 'burn', scale: 0.95 });
-    this.#fx.rise('flame', unit.x, unit.y - unit.h * 0.25, { count: 3, size: 6, width: 18, height: 18 });
-    unit.jolt(0.45);
+    this.#tick(unit, event, 'burn', 'flame');
     this.#sound('burn');
+  }
+
+  // What burn does to an enemy, stings do to the carrier.
+  #tick(unit, event, tone, item) {
+    this.#setVitals(unit, event);
+    const { head, centre } = unit;
+    this.#fx.number(unit.key, head.x, head.y, event.dmg, { tone, merge: tone, scale: 0.95 });
+    this.#fx.rise(item, centre.x, centre.y + unit.h * 0.25, { count: 3, size: 6, width: 18, height: 18 });
+    unit.jolt(0.45);
+  }
+
+  #showSting({ stacks }) {
+    const hero = this.#hero;
+    hero.pip('sting', stacks, 'leaf');
+    this.#say(hero, 'Stung', 'sting', 0.8);
+  }
+
+  #showStingTick(event) {
+    const hero = this.#hero;
+    hero.pip('sting', event.stacks, 'leaf');
+    this.#tick(hero, event, 'sting', 'leaf');
+    if (!this.#isDown) hero.flashPose('hurt', 200);
+    this.#sound('hit');
+  }
+
+  #showCrack({ who, left }) {
+    const unit = this.#actor(who);
+    if (!unit) return;
+    unit.setIce(left);
+    const { x, y } = unit.centre;
+    this.#fx.scraps(x, y, { count: left ? 4 : 14, power: left ? 13 : 26, colours: ['#c9ecff', '#a9dcf4', '#ffffff'] });
+    this.#sound(left ? 'crack' : 'shatter');
+    if (left) return;
+    this.#fx.burst(x, y, 'hit', 30);
+    this.#say(unit, 'Ice broken', 'letter');
+  }
+
+  #showGuard({ who, on }) {
+    const unit = this.#actor(who);
+    if (!unit?.setShut(on)) return;
+    unit.squash(on ? 0.35 : 0.2);
+    this.#say(unit, on ? 'Shell shut' : 'Shell open', on ? 'shield' : 'word');
+    this.#sound(on ? 'stamp' : 'shield');
+  }
+
+  // A word over an enemy whose trait just acted.
+  #showTrait({ who, text, rage }, beat) {
+    const unit = this.#actor(who);
+    if (!unit) return;
+    this.#say(unit, text, rage ? 'heavy' : 'word');
+    unit.squash(0.2);
+    if (rage) {
+      unit.pip('rage', rage, 'attackup');
+      this.#sound('telegraph');
+    } else if (TRAIT_THROWS[unit.id]) {
+      beat.trail(this.#serve(unit, TRAIT_THROWS[unit.id]));
+    }
+  }
+
+  // An enemy hands the carrier something that costs it dearly.
+  async #serve(unit, { item, size, cost }) {
+    const hero = this.#hero;
+    const px = this.#fx.unit();
+    this.#sound('letter');
+    await this.#fx.toss(draw(item, size * px), unit.centre, hero.centre, { duration: 260, lift: 16 * px, spin: -300 });
+    if (!hero.alive) return;
+    this.#say(hero, forCarrier(cost, this.#scene.carrier), 'hurt', 0.8);
+    hero.jolt(0.6);
+    this.#sound('stamp');
+  }
+
+  // Wheelie Ben: once he has popped, everything that was in him comes down on the carrier.
+  #showBlast(event, beat) {
+    beat.blast = this.#blast(event);
+    beat.trail(beat.blast);
+  }
+
+  async #blast(event) {
+    const hero = this.#hero;
+    const bin = this.#unit(event.who);
+    const px = this.#fx.unit();
+    const from = bin ? { x: bin.x, y: bin.y - bin.h * 0.5 } : { x: this.#root.clientWidth * 0.7, y: hero.y - hero.h * 0.5 };
+    await bin?.leaving;
+    this.#fx.burst(from.x, from.y, 'crit', 34);
+    this.#fx.label(event.who, from.x, from.y - px * 10, 'Burst', { tone: 'heavy', scale: 1.1 });
+    this.#shake(0.8);
+    this.#sound('heavy');
+    const rubbish = [['peel', 9], ['scrap', 5], ['newspaper', 9], ['peel', 8]];
+    await Promise.all(rubbish.map(([item, size], i) => {
+      const node = draw(item, size * px);
+      node.style.color = '#7db08a';
+      return this.#fx.toss(node, from, this.#aim(hero, bin ?? hero), { duration: 270 + i * 35, lift: px * rand(12, 26), spin: rand(-500, 500) });
+    }));
+    this.#setVitals(hero, event);
+    const { head } = hero;
+    this.#fx.number(hero.key, head.x, head.y, event.dmg, { tone: 'hurt', scale: 1.2 });
+    hero.jolt(1.4);
+    hero.whiten();
+    if (!this.#isDown) hero.flashPose('hurt', 320);
+    this.#sound('hit');
+    await this.#motion.wait(160);
   }
 
   // Royal Seal: the wax goes off all at once.
@@ -1391,9 +1648,9 @@ class Stage {
     const unit = this.#actor(event.to);
     if (!unit) return;
     this.#setVitals(unit, event);
-    const { head } = unit;
+    const { head, centre } = unit;
     this.#fx.number(unit.key, head.x, head.y, event.amount, { tone: 'heal', prefix: '+', merge: 'heal', scale: 0.95 });
-    this.#fx.rise('heart', unit.x, unit.y - unit.h * 0.4, { count: 3, size: 4.5, width: 16, height: 15 });
+    this.#fx.rise('heart', centre.x, centre.y + unit.h * 0.1, { count: 3, size: 4.5, width: 16, height: 15 });
     this.#sound('heal');
   }
 
@@ -1409,22 +1666,67 @@ class Stage {
   #showCharge({ value }) {
     const gained = this.#charges !== null && value > this.#charges;
     this.#charges = value;
-    if (gained) this.#say(this.#hero, 'Play Dead +1', 'counter', 0.8);
+    if (gained) this.#say(this.#hero, forCarrier('Play Dead +1', this.#scene.carrier), 'counter', 0.8);
   }
 
-  // ------------------------------------------------------------ playing dead
+  // ------------------------------------------------------------ the trick: Play Dead, Curl Up, Fly Up
 
   #showPlayDead({ on }) {
     const hero = this.#hero;
+    const { flies, sound } = this.#trick;
     this.#playingDead = on;
     if (on) {
-      this.#sound('playdead');
-      this.#flop();
+      this.#sound(sound);
+      if (flies) this.#takeOff();
+      else if (this.#scene.carrier === 'armadillo') this.#curl();
+      else this.#flop();
       return;
     }
-    if (!this.#isLyingDown) return;
+    if (!this.#isDown) return;
     this.setPose('idle');
-    hero.hop(0.14, 280);
+    if (!flies) hero.hop(0.14, 280);
+  }
+
+  #takeOff() {
+    const { x, y } = this.#hero;
+    this.#rest('dead');
+    this.#fx.dust(x, y, { count: 4, size: 8, spread: 14 });
+    this.#fx.scraps(x, y - this.#hero.h * 0.4, { count: 5, power: 12, colours: ['#9b98a8', '#c9c6d3'] });
+  }
+
+  // Up, shut, and a little rocking until the ball lies still.
+  #curl() {
+    const hero = this.#hero;
+    const { w, h } = hero;
+    this.#rest('dead');
+    hero.flag('still', true);
+    hero.breathe();
+    hero.go([
+      { t: 0, ease: 'cubic-bezier(.2,.8,.4,1)' },
+      { t: 90, lift: h * 0.3, sx: 0.9, sy: 1.08, ease: 'cubic-bezier(.6,0,.9,.6)' },
+      { t: 210, sx: 1.18, sy: 0.74, ease: 'ease-out' },
+      { t: 300, x: w * 0.07, turn: 13 },
+      { t: 400, x: -w * 0.04, turn: -9 },
+      { t: 490, x: w * 0.02, turn: 4 },
+      { t: 560 },
+    ]);
+    this.#motion.after(200, () => this.#fx.dust(hero.x, hero.y, { count: 4, size: 8, spread: 14 }));
+  }
+
+  // Out of health. The possum already knows how this goes; the others end up on their backs.
+  #collapse({ ghost = 1 } = {}) {
+    const hero = this.#hero;
+    if (this.#scene.carrier === 'possum') {
+      this.#flop({ ghost });
+      return;
+    }
+    this.#rest('hurt');
+    hero.flag('fallen', true);
+    hero.flag('still', true);
+    hero.breathe();
+    if (!this.#calm) hero.squash(0.5);
+    this.#motion.after(200, () => this.#fx.dust(hero.x, hero.y, { count: 4, size: 8, spread: 14 }));
+    this.#motion.after(230, () => this.#ghost(ghost));
   }
 
   // Up, stiff, over, and one small ghost.
@@ -1451,7 +1753,8 @@ class Stage {
     const { x, y } = this.#hero.centre;
     const px = this.#fx.unit();
     const height = 26 * scale * px;
-    this.#fx.flash(draw('ghost', 11 * scale * px), x, this.#calm ? y - height * 0.5 : y, this.#calm ? [{ opacity: 0 }, { opacity: 1, offset: 0.3 }, { opacity: 0 }] : [
+    const drawing = this.#scene.carrier === 'possum' ? 'ghost' : 'plainghost';
+    this.#fx.flash(draw(drawing, 11 * scale * px), x, this.#calm ? y - height * 0.5 : y, this.#calm ? [{ opacity: 0 }, { opacity: 1, offset: 0.3 }, { opacity: 0 }] : [
       { transform: 'translate(0, 0) scale(.2)', opacity: 0, easing: 'cubic-bezier(.2,.7,.4,1)' },
       { transform: `translate(${px * 3}px, ${-height * 0.4}px) rotate(6deg) scale(1)`, opacity: 1, offset: 0.3 },
       { transform: `translate(${-px * 2}px, ${-height * 0.75}px) rotate(-6deg) scale(1)`, opacity: 0.95, offset: 0.65 },
@@ -1479,7 +1782,7 @@ class Stage {
   #showStun({ who }) {
     const unit = this.#actor(who);
     if (!unit) return;
-    if (unit === this.#companion) {
+    if (this.#party.has(unit.key)) {
       unit.mark('chill', () => el('', draw('flake'), draw('flake'), draw('flake')));
       unit.flag('chilled', true);
       this.#say(unit, 'Chilled', 'letter', 0.78);
@@ -1517,17 +1820,22 @@ class Stage {
     const unit = this.#actor(who);
     if (!unit) return;
     this.#say(unit, SKIPS[reason] ?? 'Skipped', 'word');
-    unit.jolt(0.4);
+    if (reason === 'slow') unit.go([{ t: 0 }, { t: 260, turn: -2, sx: 1.05, sy: 0.93 }, { t: 540 }]);
+    else unit.jolt(0.4);
     unit.unmark('chill');
     unit.flag('chilled', false);
     this.#setDazed(unit, false);
   }
 
+  // Attack goes down: the carrier's from bad news, or that of all enemies at once from Sid's smell.
   #showDebuff({ to, stat, stacks }) {
-    const unit = this.#actor(to);
-    if (!unit) return;
-    unit.pip(stat, stacks, 'newspaper');
-    this.#say(unit, DEBUFFS[stat] ?? 'Weakened', 'word', 0.78);
+    const units = to === 'foes' ? [...this.#enemies.values()].filter(({ alive }) => alive) : [this.#actor(to)].filter(Boolean);
+    for (const unit of units) unit.pip(stat, stacks, 'attackdown');
+    if (to === 'foes') {
+      for (const { x, y, h } of units) this.#fx.rise('smell', x, y - h * 0.4, { count: 3, size: 4.5, width: 16, height: 16 });
+    }
+    const middle = units[Math.floor(units.length / 2)];
+    if (middle) this.#say(middle, 'Attack down', 'letter', 0.8);
   }
 
   #showReflect(event) {
@@ -1536,6 +1844,7 @@ class Stage {
     this.#setVitals(unit, event);
     const { head, centre } = unit;
     this.#fx.number(unit.key, head.x, head.y, event.dmg, { tone: 'letter', merge: 'reflect' });
+    if (unit !== this.#hero) this.#say(unit, 'Sent back', 'letter', 0.78);
     this.#fx.rise('spike', centre.x + unit.w * 0.3, centre.y, { count: 3, size: 4, width: 10, height: 10 });
     unit.jolt(0.5);
     this.#sound('hit');
@@ -1590,11 +1899,12 @@ class Stage {
     if (!unit) return;
     this.#sound('death');
     if (unit === this.#hero) {
-      this.#flop();
+      this.#collapse();
       beat.trail(this.#motion.wait(420));
       return;
     }
-    beat.trail(this.#fell(unit));
+    unit.leaving = this.#fell(unit);
+    beat.trail(unit.leaving);
   }
 
   // Squash, stretch, pop, and a drift of paper.
@@ -1636,7 +1946,7 @@ class Stage {
     const { x, y } = unit.centre;
     if (unit === this.#hero) {
       unit.alive = true;
-      this.#flop({ ghost: 1.3 });
+      this.#collapse({ ghost: 1.3 });
       beat.trail(this.#rise(unit, hp, seq));
       this.#fx.word('Certified', x, y - unit.h * 0.9, { tone: 'blue', life: 1200 });
       return;
@@ -1693,13 +2003,11 @@ class Stage {
     this.#syncCalm();
     const floor = this.#floor();
     this.#sound('win');
-    this.#hero.flag('still', false);
-    this.#hero.setBasePose('cheer');
-    this.#hero.breathe();
+    this.#rest('cheer');
     this.#fx.confetti();
     for (let i = 0; i < 3; i += 1) {
       this.#hero.hop(0.28, 340);
-      this.#motion.after(120, () => this.#companion?.hop(0.22, 300));
+      [...this.#party.values()].forEach((friend, order) => this.#motion.after(120 + order * 60, () => friend.hop(0.22, 300)));
       await this.#motion.wait(350);
     }
     await Promise.all([this.#motion.wait(300, 'read'), floor]);
@@ -1711,12 +2019,11 @@ class Stage {
     this.#fallen = true;
     const floor = this.#floor();
     this.#sound('lose');
-    if (!this.#isLyingDown) this.#flop();
-    this.#hero.setBasePose('dead');
+    if (this.#scene.carrier === 'possum' ? !this.#isDown : !this.#hero.flags.has('fallen')) this.#collapse();
     this.#layers.veil.classList.add('on');
     await this.#motion.wait(380);
     this.#ghost(1.7);
-    this.#companion?.jolt(0.6);
+    for (const friend of this.#party.values()) friend.jolt(0.6);
     await Promise.all([this.#motion.wait(820), floor]);
   }
 
@@ -1742,7 +2049,7 @@ class Stage {
     if (calm === this.#calm) return;
     this.#calm = calm;
     this.#root.classList.toggle('st-calm', calm);
-    for (const unit of [this.#hero, this.#companion, this.#npc, ...this.#enemies.values()]) {
+    for (const unit of [this.#hero, ...this.#party.values(), this.#npc, ...this.#enemies.values()]) {
       if (!unit?.alive) continue;
       unit.breathe();
       unit.postureName = undefined;
@@ -1756,6 +2063,7 @@ class Stage {
     this.#motion.close();
     this.#motion.discard(this.#root);
     this.#enemies.clear();
+    this.#party.clear();
     this.#host.style.position = this.#hostPosition;
   }
 }

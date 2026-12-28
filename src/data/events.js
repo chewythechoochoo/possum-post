@@ -198,7 +198,7 @@ export const EVENTS = [
       {
         id: 'small',
         label: 'Toss 10 coins',
-        detail: '60%: +5% attack, +6% max health or +2 defence this route. 40%: a splash.',
+        detail: '60%: +5% attack, +6% max health or +2 defence this route. 40%: nothing, and the coins are gone.',
         blocked: needs(10),
         resolve(c) {
           c.pay(10);
@@ -213,7 +213,7 @@ export const EVENTS = [
       {
         id: 'big',
         label: 'Toss 40 coins',
-        detail: '90%: choose 1 of 3 priority stamps. 10%: a larger splash.',
+        detail: '90%: choose 1 of 3 priority stamps. 10%: nothing, and the coins are gone.',
         blocked: needs(40),
         resolve(c) {
           c.pay(40);
@@ -368,7 +368,7 @@ export const EVENTS = [
       {
         id: 'explore',
         label: 'Have a look around',
-        detail: '50%: find 30 coins. 50%: a fight for double XP.',
+        detail: '50%: find 30 coins. 50%: a fight for double experience.',
         resolve(c) {
           if (c.rng.chance(0.5)) {
             c.earn(30);
@@ -405,7 +405,7 @@ export const EVENTS = [
       {
         id: 'fight',
         label: 'Wake it up',
-        detail: 'Fight one Chompbox for double XP.',
+        detail: 'Fight one Chompbox for double experience.',
         resolve(c) {
           c.fight({ enemies: ['chompbox'], xpMult: 2 });
           return outcome('Good morning', 'You knock twice and step back. It had been having such a nice postcode.');
@@ -514,7 +514,7 @@ export const EVENTS = [
     title: 'Very quiet picnic',
     img: 'npc_campfire',
     texts: [
-      "A picnic is laid out for one. There is a name card. It says 'Possum'. You do not know anybody.",
+      "A picnic is laid out for one. There is a name card. It says 'Mail carrier'. You do not know anybody.",
       'A blanket, a basket, and nobody. The sandwiches have been cut into envelopes.',
     ],
     options: [
@@ -539,7 +539,7 @@ export const EVENTS = [
       {
         id: 'nap',
         label: 'Have a nap',
-        detail: 'Your next 3 fights start with +1 Play Dead charge.',
+        detail: 'Your next 3 fights start with +1 Play Dead use.',
         resolve(c) {
           c.run.mods.napFights = 3;
           return outcome('Convincing', 'You lie very still. A passing hiker removes his hat. It is good practice.', true);
@@ -566,7 +566,7 @@ export const DELIVERY_EVENT = {
       detail: 'Choose 1 of 3 stamps.',
       resolve(c) {
         c.draft('normal');
-        return outcome('Signed for', "The signature is a paw print. It matches yours. You file that under 'Later'.", true);
+        return outcome('Signed for', "The signature is a small smudge. It matches yours. You file that under 'Later'.", true);
       },
     },
   ],
@@ -736,6 +736,66 @@ export const ENCOUNTER_LINES = {
     'Every letter that never arrived has arrived. It would like a word.',
     'It is made of lost mail, and it knows your handwriting.',
   ],
+  gnome: [
+    'A garden gnome has been waiting for somebody to step on the grass. You are near the grass.',
+    "'I own this,' says the gnome. He points at the gate, the path, and you.",
+    'The gnome is calm now. He says that this is about to change.',
+    'A gnome counts to ten under his breath. He is already at eight.',
+  ],
+  bin: [
+    'It is not collection day. The bin has come out anyway.',
+    'The bin lifts its lid to say something. You would rather it had not.',
+    'A bin rolls out in front of you. Something inside it is ticking, or dripping.',
+    "The label says 'General Waste'. The bin would like to discuss promotion.",
+  ],
+  mower: [
+    'A mower comes over the lawn with nobody on it. The daisy was already there, it says.',
+    'Morris has cut every lawn in the street. He is looking at you the way he looks at lawns.',
+  ],
+  tibbs: [
+    "Chairwoman Tibbs lowers her binoculars. 'Fourteen minutes late,' she says. She has it in writing.",
+    'The armchair turns around slowly. The Neighbourhood Watch has been watching.',
+  ],
+  nettle: [
+    "'Come here and let me look at you,' says Aunt Nettle. You know how this ends.",
+    'Aunt Nettle offers you a hand. It has a great many leaves.',
+    'Aunt Nettle says you never write. You are holding a bag of letters.',
+    'She has pearls, a handbag, and no intention of letting you past.',
+  ],
+  clam: [
+    'The clam has been registered, insured and signed for. It will not be opened.',
+    'A clam asks for the password. It shuts before you can answer.',
+    'There is a lock on the clam. The clam says it is for your protection.',
+    'You knock on the clam. It says it is out.',
+  ],
+  heron: [
+    "'I put it to you,' says the heron, standing on one leg, 'that you are standing on two.'",
+    'The heron has prepared a statement. It is four hundred pages and slightly damp.',
+  ],
+  inkwell: [
+    "Postmistress Inkwell stamps eight forms at once. None of them are yours. 'Next,' she says.",
+    'The Postmistress looks at you over her glasses. There is no queue, but you are at the back of it.',
+  ],
+  coldcase: [
+    'A briefcase, frozen in a block of ice. It has some questions about the ninth of March.',
+    'The ice block tips its hat. It says the trail has gone cold. So has everything else.',
+    'It has been investigating the same icicle since 1987. You are its first lead.',
+    "'Where were you last winter?' asks the ice. You were here. This does not help.",
+  ],
+  caroler: [
+    'A hare opens a songbook. There are thirty-one verses, and she has seen you.',
+    "'This next one has actions,' says the hare. The actions are hitting you.",
+    'Carol sings so that others may fight. She is quite open about it.',
+    'You reach for some change. She says it is far too late for that.',
+  ],
+  walrus: [
+    "Major Tusk inspects you. 'I have seen every trick there is,' he says. 'Twice.'",
+    'The Major has forty years of service and one war story. You are in for both.',
+  ],
+  glacier: [
+    'The mountain says good morning. It began saying it on Tuesday.',
+    'Grandfather Glacier checks his watch. He has been on his way to fight you since the last ice age.',
+  ],
 };
 
 // Added to the encounter line when the enemy at the front is not alone.
@@ -760,6 +820,18 @@ export const DEFEAT_LINES = {
   sledgoat: 'The goat did not stop. Goats are not required to stop.',
   yak: 'You lost consciousness during the second anecdote. There are nine.',
   undeliverable: "You have been marked 'Return to office'. It is the fastest delivery all week.",
+  gnome: 'You are in the flower bed now. He has given you a small fishing rod.',
+  bin: 'You have been sorted. You are recyclable, which is something.',
+  mower: 'You have been mown. It is a very even finish.',
+  tibbs: 'It has been noted. All of it has been noted.',
+  nettle: 'She only wanted a hug. The office is sending ointment.',
+  clam: 'You are inside the clam. It is quiet, and a little salty.',
+  heron: 'The court finds against you. The court is a heron.',
+  inkwell: 'You have been stamped eight times. Four of them say URGENT.',
+  coldcase: 'You have been filed as evidence. It is very well refrigerated.',
+  caroler: 'You heard all thirty-one verses. Nobody has heard all thirty-one before.',
+  walrus: 'You have been relieved of duty. The Major salutes, slightly too late.',
+  glacier: 'It took him all day to fall on you. He was very thorough.',
 };
 
 export const ABANDON_LINES = [

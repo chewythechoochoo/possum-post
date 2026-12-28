@@ -1,7 +1,8 @@
-// The stamp draft: an envelope addressed to the possum with three stamps along its top edge.
+// The stamp draft: an envelope addressed to whoever carries the mail, with three stamps along its top edge.
 
 import { h, fill, animate, wait, reducedMotion } from '../dom.js';
 import { STAMP_BY_ID, FAMILIES, RARITIES, familyCounts } from '../../data/stamps.js';
+import { CARRIERS, forCarrier } from '../../data/carriers.js';
 import { CHAPTER_BY_ID } from '../../data/chapters.js';
 import {
   postmark, stampEl, setPips, rankChange, plainButton, rubberStamp, wordNotes,
@@ -9,10 +10,11 @@ import {
 
 const SOURCE_TEXT = {
   level: (run) => `You are now level ${run.level}. Pick one stamp.`,
-  elite: () => 'Left behind by a difficult customer.',
-  event: () => 'It came with the paperwork.',
-  shop: () => 'Paid for. No refunds.',
-  fork: () => 'Found on the harder road.',
+  early: () => 'Early Bird: a free stamp to start with. Pick one.',
+  elite: () => 'You beat a tough one, so you get an extra stamp. Pick one.',
+  event: () => 'It came with the paperwork. Pick one stamp.',
+  shop: () => 'Paid for. No refunds. Pick one stamp.',
+  fork: () => 'Found on the harder road. Pick one stamp.',
 };
 
 export const SKIP_COINS = 12;
@@ -32,10 +34,12 @@ function details(run, option) {
     : `${reached ? `Makes ${goal}, so you also get` : `Own ${goal} different ones for`}: ${bonus}.`;
   return {
     stamp, family, owned, after, reached,
-    effect: rankChange(stamp, owned?.rank ?? 0, option.rank),
+    effect: rankChange(stamp, owned?.rank ?? 0, option.rank, run.carrier),
     rankText: owned ? `Rank ${owned.rank} to ${option.rank}` : 'New',
     setText: `${family.label} family`,
-    setLine,
+    setLine: forCarrier(setLine, run.carrier),
+    // The common rarity needs no note under every other stamp.
+    notes: `${stamp.desc(option.rank)} ${setLine} ${stamp.rarity === 'standard' ? '' : RARITIES[stamp.rarity].label}`,
   };
 }
 
@@ -59,7 +63,7 @@ export function createDraftView(app, { onPick, onReroll, onSkip }) {
   function address() {
     return h('div', { class: 'draft__address' },
       h('p', { class: 'draft__source' }, (SOURCE_TEXT[run.draft.source] ?? SOURCE_TEXT.event)(run)),
-      h('p', {}, h('b', {}, 'To: The Possum'), h('span', {}, `Day ${run.day}, ${CHAPTER_BY_ID[run.chapterId].name}`),
+      h('p', {}, h('b', {}, `To: ${CARRIERS[run.carrier].name}`), h('span', {}, `Day ${run.day}, ${CHAPTER_BY_ID[run.chapterId].name}`),
         h('span', {}, 'Tap a stamp to read it')));
   }
 
@@ -95,7 +99,7 @@ export function createDraftView(app, { onPick, onReroll, onSkip }) {
       h('p', { class: 'draft__effect' }, d.effect),
       h('p', { class: `draft__set ${d.reached ? 'draft__set--reached' : ''}` },
         h('span', { class: 'setname' }, d.setText), setPips(d.after), h('span', {}, d.setLine)),
-      wordNotes(`${d.stamp.desc(option.rank)} ${d.setLine} ${RARITIES[d.stamp.rarity].label}`)));
+      wordNotes(d.notes, run.carrier)));
   }
 
   async function take(i) {
@@ -125,7 +129,7 @@ export function createDraftView(app, { onPick, onReroll, onSkip }) {
     pick.disabled = true;
     cards = draft.options.map((option, i) => {
       const d = details(run, option);
-      const label = `${d.stamp.name}. ${RARITIES[d.stamp.rarity].label} ${d.family.label} stamp, ${d.rankText}. ${d.stamp.desc(option.rank)} ${d.setText}. ${d.setLine}`;
+      const label = `${d.stamp.name}. ${RARITIES[d.stamp.rarity].label} ${d.family.label} stamp, ${d.rankText}. ${forCarrier(d.stamp.desc(option.rank), run.carrier)} ${d.setText}. ${d.setLine}`;
       return h('button', {
         class: 'offer', 'aria-label': label, 'aria-pressed': 'false',
         onclick: () => select(i),
@@ -140,7 +144,7 @@ export function createDraftView(app, { onPick, onReroll, onSkip }) {
     fill(letter, address());
     // The practice walk has one lesson per draft, so there is nothing to swap or skip.
     reroll.hidden = !draft.canReroll;
-    skip.hidden = Boolean(run.training);
+    skip.hidden = Boolean(run.training) || run.draft.source === 'early';
     reroll.lastChild.textContent = `Swap all (${run.rerolls})`;
     reroll.setAttribute('aria-label', `Ask for other stamps. ${run.rerolls} left.`);
     app.say(`Choose a stamp. ${cards.map((c, i) => `${i + 1}: ${STAMP_BY_ID[draft.options[i].id].name}`).join('. ')}`);

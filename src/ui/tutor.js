@@ -1,11 +1,13 @@
 // What Rush the Snail says, and when. The practice walk (core/run.js, newTrainingRun) is told step by step.
 // After that, each new thing on a real route gets one short tip, once per save.
 
+import { CARRIERS } from '../data/carriers.js';
 import { partnerOf } from '../data/training.js';
 import { UPGRADES } from '../data/upgrades.js';
 import { upgradeCost } from '../core/meta.js';
 
 const STARTER_GEAR = ['cap', 'satchel'];
+const HOME_TIPS = 2; // at most this many in one visit to the post office
 
 export function createTutor(app) {
   const { guide } = app;
@@ -17,7 +19,7 @@ export function createTutor(app) {
   const attacker = () => [...app.root.querySelectorAll('.st-mark-alarm')].flatMap((mark) => [mark, mark.closest('.st-unit').querySelector('.st-body')]);
   const training = () => Boolean(app.run?.training);
 
-  const say = (text, target, options) => guide.show({ text, target, ...options });
+  const say = (text, target, options) => guide.show({ text: app.forCarrier(text), target, ...options });
 
   // Runs steps in order and stops when one is cancelled, for example by skipping the training.
   async function tell(...steps) {
@@ -34,13 +36,13 @@ export function createTutor(app) {
     await tell(...steps);
   }
 
-  // A tip on a real route: once per save.
+  // A tip on a real route: once per save. False if it was cancelled.
   async function tip(key, text, target, options) {
     const { seenTutorial } = app.meta;
-    if (training() || seenTutorial[key]) return;
+    if (training() || seenTutorial[key]) return true;
     seenTutorial[key] = true;
     app.saveMeta();
-    await say(text, target, options);
+    return say(text, target, options);
   }
 
   return {
@@ -53,6 +55,7 @@ export function createTutor(app) {
     async travel() {
       const { run } = app;
       if (!training()) {
+        if (run.day === 1) await tip('road', 'These are the days ahead. Some signs are new. Tap the road to see what they mean.', $('.strip'));
         const { hp, maxHp } = app.health();
         if (hp < maxHp * 0.5) {
           await tip('low', 'Health does not come back by itself. Camps heal you, and so do some stamps and some strangers. Tap the road to see what is coming.', $('.strip'));
@@ -118,6 +121,11 @@ export function createTutor(app) {
         }
         return;
       }
+      const { carrier } = app.run;
+      if (carrier !== 'possum') {
+        const { name, trick } = CARRIERS[carrier];
+        if (!await tip(`trick:${carrier}`, `You are ${name} today, with a different button: ${trick.name}. ${trick.text}`, $('.dead'))) return;
+      }
       const { role } = battle.state.enemies[0];
       if (role === 'boss') await tip('boss', 'This is the boss. Up here it says what it does. Tap it to read more.', $('.ticket'));
       else if (role === 'elite') await tip('elite', 'This one is an elite. It is much tougher than usual, but beating it always gives you an extra stamp.', enemies);
@@ -142,7 +150,7 @@ export function createTutor(app) {
 
       if (left()) return;
       const heavy = has('telegraph');
-      if (heavy && battle.canPlayDead() && !app.meta.settings.autoPlayDead) {
+      if (heavy && battle.canPlayDead() && !app.autoPlayDead) {
         const known = training() ? told.has('heavy') : app.meta.seenTutorial.heavy;
         if (!known) {
           told.add('heavy');
@@ -153,7 +161,7 @@ export function createTutor(app) {
           panel.showControls({ dead: true });
           await tell(
             ['See the red mark? A heavy hit is coming, and those really hurt.', attacker, { button: 'Oh no' }],
-            ['You are a possum. Press Play Dead and it will miss you.', $('.dead'), { tap: true }]);
+            [`${run.carrier === 'possum' ? 'You are a possum. ' : ''}Press Play Dead and it will miss you.`, $('.dead'), { tap: true }]);
         }
       }
 
@@ -174,6 +182,11 @@ export function createTutor(app) {
       if (left()) return;
       const taken = has('confiscate');
       if (taken) await tip('taken', `The Inspector took one of your stamps. You get it back in ${taken.rounds} rounds.`, $('.ministamps'));
+
+      if (left()) return;
+      if (has('sting')) {
+        await tip('sting', 'That is a sting. Stings hurt you at the start of every round, and one fades each time. The fewer hits you take, the better.', $('.cell--health'));
+      }
     },
 
     // ------------------------------------------------------------ the post office
@@ -199,14 +212,23 @@ export function createTutor(app) {
         return;
       }
       if (app.run || !seenTutorial.training) return; // the practice walk comes first
-      if (meta.stats.runs && canBuy && !meta.stats.clears) {
-        await tip('lost', 'That happens to everyone. You kept your coins, so buy something that lasts and go again.', $('.hole--sorting'));
-      }
-      if (Object.keys(meta.gear.owned).some((id) => !STARTER_GEAR.includes(id))) {
-        await tip('gear', 'You found something to wear. Put it on in here. It only helps while you wear it.', $('.hole--locker'));
-      }
-      if (meta.companions.length > 1) {
-        await tip('friend', 'Somebody new wants to walk with you. In here you can choose who comes along. I will not be offended.', $('.hole--locker'));
+      const { places, companions, carriers } = meta.unlocked;
+      const due = [
+        [meta.stats.runs && canBuy && !meta.stats.clears, 'lost', '.hole--sorting',
+          'That happens to everyone. You kept your coins, so buy something that lasts and go again.'],
+        [Object.keys(meta.gear.owned).some((id) => !STARTER_GEAR.includes(id)), 'gear', '.hole--locker',
+          'You found something to wear. Put it on in here. It only helps while you wear it.'],
+        [places > 1, 'place', '.hole--party',
+          'There is room for two companions now. Choose a second one in here. I will move over.'],
+        [companions.length > 1 && places < 2, 'friend', '.hole--party',
+          'Somebody new wants to walk with you. In here you can choose who comes along. I will not be offended.'],
+        [carriers.length > 1, 'carrier', '.hole--party',
+          'Somebody else can carry the mail now. You would play as them, with a different button in fights. Choose in here.'],
+        [meta.stats.runs, 'goals', '.hole--goals',
+          'In here is a list of things to earn, and how close you are. It fills up by itself while you play.'],
+      ];
+      for (const [, key, hole, text] of due.filter(([now, name]) => now && !seenTutorial[name]).slice(0, HOME_TIPS)) {
+        if (!await tip(key, text, $(hole))) return;
       }
     },
   };
