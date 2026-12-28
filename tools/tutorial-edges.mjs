@@ -10,9 +10,9 @@ const until = async (p, test, ms = 30000) => { const end = Date.now() + ms; whil
 const press = (p, sel) => p.evaluate((s) => document.querySelector(s)?.click(), sel);
 // Goes on until `test` holds, pressing whatever is asked for.
 const follow = async (p, test, ms = 45000) => { const end = Date.now() + ms; while (Date.now() < end) { const s = await state(p); if (test(s)) return s;
-  await p.evaluate(() => { const { app } = window.__pp; if (app.guide.active) { app.guide.press(); return; } if (app.battle) return;
+  await p.evaluate((read) => { const { app } = window.__pp; if ((document.querySelector('.guide__text')?.textContent ?? null) !== read) return; if (app.guide.active) { app.guide.press(); return; } if (app.battle) return;
     const top = app.layers.at(-1)?.box ?? document.querySelector('.column__screen > :last-child');
-    (top.querySelector('.offer') ? (top.querySelector('.offer--up') ? top.querySelector('.draft__pick:not(:disabled)') : top.querySelector('.offer')) : top.querySelector('.desk--busy .slip--main, .desk--busy .tag') ?? top.querySelector('.rubber:not(:disabled)'))?.click(); });
+    (top.querySelector('.offer') ? (top.querySelector('.offer--up') ? top.querySelector('.draft__pick:not(:disabled)') : top.querySelector('.offer')) : top.querySelector('.desk--busy .slip--main, .desk--busy .tag') ?? top.querySelector('.rubber:not(:disabled)'))?.click(); }, s.text);
   await pause(150); } return { ...(await state(p)), timedOut: true }; };
 const start = async (p) => { await press(p, '.routecard .rubber'); await p.evaluate(() => window.__pp.app.setSpeed(4)); };
 

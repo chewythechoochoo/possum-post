@@ -7,7 +7,13 @@
   <meta name="description" content="Possum Post, a small autobattler about delivering the mail.">
   <title>Possum Post</title>
   <link rel="icon" type="image/webp" href="assets/img/ic_letter.webp">
-  <link rel="stylesheet" href="dist/game.css">
+  <script>
+    // Fetches the font early, so slow phones do not show blank buttons. Browsers refuse this for a page opened as a file.
+    if (location.protocol !== 'file:') {
+      document.head.append(Object.assign(document.createElement('link'), { rel: 'preload', href: 'dist/fonts/grandstander.woff2', as: 'font', type: 'font/woff2', crossOrigin: 'anonymous' }));
+    }
+  </script>
+  <link rel="stylesheet" href="dist/game.css?v=c4981eb109">
 </head>
 <body>
   <!-- Shared SVG filters: "wobble" makes straight edges look hand-inked, "worn" makes ink look badly stamped. -->
@@ -32,6 +38,6 @@
   </svg>
   <div id="app"></div>
   <noscript>Possum Post needs JavaScript. The possum apologises for the inconvenience.</noscript>
-  <script src="dist/game.js" defer></script>
+  <script src="dist/game.js?v=38c00aa07b" defer></script>
 </body>
 </html>

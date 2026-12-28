@@ -3,6 +3,7 @@
 *, *::before, *::after { box-sizing: border-box; }
 
 html, body { height: 100%; margin: 0; }
+html { touch-action: manipulation; }
 
 body {
   overflow: hidden;
@@ -117,6 +118,9 @@ button:disabled { cursor: default; }
   background: var(--fill, var(--paper));
   filter: url(#wobble-a);
 }
+
+/* These sit next to things that move. In their own layers they are inked once, not on every frame (Safari and iPhones). */
+.speed::before, .dead::before, .bigstamp__pause::before, .bigstamp__cut { will-change: transform; }
 
 /* A flat ink shadow that disappears when the thing is pressed. */
 .slip::before, .price::before, .page__back::before, .arrow::before, .tag::before, .envelope::before { box-shadow: 0 3px 0 var(--ink); }
@@ -1023,6 +1027,26 @@ button:disabled { cursor: default; }
 @container column (min-height: 740px) {
   .ministamps { flex-wrap: wrap; gap: 7px 2px; align-content: flex-start; min-height: 98px; padding: 7px 8px; }
   .mini { flex: 0 0 40px; }
+}
+
+/* Short phones: the pause button would cover the boss's name, which is also written under the scene. */
+@container column (max-height: 700px) {
+  .st-boss .st-label { display: none; }
+}
+
+/* A phone on its side is too short for any screen. app.js pauses fights on the same condition. */
+@media (orientation: landscape) and (min-width: 500px) and (max-height: 480px) and (pointer: coarse) {
+  body::after {
+    content: 'Please turn your phone upright.';
+    position: fixed;
+    inset: 0;
+    z-index: 99;
+    display: grid;
+    place-items: center;
+    background: var(--wrap);
+    font-size: var(--t-lead);
+    font-weight: 800;
+  }
 }
 
 /* ---------------------------------------------------------------- less motion */

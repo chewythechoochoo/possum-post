@@ -34,6 +34,8 @@ const PAGES = { sorting: sortingPage, locker: lockerPage, album: albumPage, sett
 const WALK_MS = { 1: 760, 2: 560, 4: 400 };
 // The red mark is up for about 1.65 s at normal speed. Faster fights hold there, so there is always time to react.
 const HOLD_MS = { 1: 0, 2: 450, 4: 900 };
+// The same, for a player who has just come back from a notice.
+const BACK_MS = 1200;
 
 export class App {
   constructor(root, { storage, audio }) {
@@ -62,10 +64,15 @@ export class App {
     this.calmQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
     this.calmQuery.addEventListener('change', () => this.applySettings());
     document.addEventListener('keydown', (e) => this.onKey(e));
-    for (const type of ['pointerdown', 'keydown']) {
-      document.addEventListener(type, () => this.audio.unlock(), { once: true });
+    // Phones only allow sound once the finger lifts, and can take it away again later, so every press asks.
+    for (const type of ['pointerup', 'click', 'keydown']) {
+      document.addEventListener(type, () => this.audio.unlock(), true);
     }
     this.applySettings();
+    // Nobody can play dead with the phone locked, in another app or on its side.
+    this.sideways = window.matchMedia('(orientation: landscape) and (min-width: 500px) and (max-height: 480px) and (pointer: coarse)');
+    this.sideways.addEventListener('change', () => this.stepAway());
+    document.addEventListener('visibilitychange', () => this.stepAway());
   }
 
   start() {
@@ -216,6 +223,12 @@ export class App {
     return this.openNotice(pauseNotice);
   }
 
+  // Pauses a fight when the player can no longer see it.
+  stepAway() {
+    if (!document.hidden && !this.sideways.matches) return;
+    if (this.battle && !this.layers.length && !this.guide.active) this.openPause();
+  }
+
   openRouteNotice() {
     return this.openNotice(routeNotice);
   }
@@ -318,7 +331,10 @@ export class App {
   enterRoute() {
     const { run } = this;
     const chapter = CHAPTER_BY_ID[run.chapterId];
-    preload([chapter.bg, ...[...chapter.commons, ...chapter.elites, ...chapter.bosses].map((id) => `en_${id}`), ...STAMPS.map((s) => `st_${s.id}`)]);
+    // What is needed first loads first, for slow connections.
+    preload([chapter.bg])
+      .then(() => preload([...chapter.commons, ...chapter.elites, ...chapter.bosses].map((id) => `en_${id}`)))
+      .then(() => preload(STAMPS.map((s) => `st_${s.id}`)));
     this.home = null;
     this.route = createRouteView(this);
     this.showScreen(this.route.el);
@@ -506,9 +522,12 @@ export class App {
     };
     while (this.fightToken === token && !battle.state.over) {
       const events = battle.next();
+      const heavy = events.some((e) => e.t === 'telegraph');
       await show(events);
+      const back = await this.whileOpen(); // a notice would sit on top of what the tutor points at
       if (this.fightToken === token) await this.tutor.fightBeat(events, battle, panel);
-      if (this.fightToken === token && events.some((e) => e.t === 'telegraph')) await this.holdForHeavy();
+      if (this.fightToken === token && heavy) await this.holdForHeavy(back ? BACK_MS : undefined);
+      if (await this.whileOpen() && this.fightToken === token && heavy) await this.holdForHeavy(BACK_MS);
       while (this.fightToken === token && this.presses.length) await show(this.presses.shift());
       await this.whileOpen();
     }
@@ -524,17 +543,19 @@ export class App {
     this.onPress?.();
   }
 
-  async holdForHeavy() {
-    const { speed, autoPlayDead } = this.meta.settings;
+  async holdForHeavy(ms = HOLD_MS[this.meta.settings.speed]) {
+    const { autoPlayDead } = this.meta.settings;
     if (autoPlayDead || !this.battle?.canPlayDead()) return;
-    await Promise.race([wait(HOLD_MS[speed]), new Promise((resolve) => { this.onPress = resolve; })]);
+    await Promise.race([wait(ms), new Promise((resolve) => { this.onPress = resolve; })]);
     this.onPress = null;
   }
 
-  // Holds the fight while a page or notice is open.
+  // Holds the fight while a page or notice is open. Says whether there was one.
   async whileOpen() {
+    const held = this.layers.length > 0;
     while (this.layers.length) await new Promise((resolve) => { this.resume = resolve; });
     this.resume = null;
+    return held;
   }
 
   async afterFight(battle) {

@@ -3,7 +3,7 @@
 A portrait browser autobattler. You are a possum mail carrier walking a dangerous route, one day at a time.
 You collect postage stamps (skills), fights resolve by themselves, and one button, **Play Dead**, is yours to time.
 
-Genre reference: day-by-day roguelite autobattlers. Background research: `docs/capybara-go-research.md`.
+Genre reference: day-by-day roguelite autobattlers.
 We share genre conventions only. Never copy names, event texts, tuning tables or screen layout from that game.
 
 ## 1. Pillars
